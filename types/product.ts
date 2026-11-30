@@ -5,30 +5,52 @@ export type ProductCategorySlug =
   | 'iluminacion-climatizacion'
   | 'belleza-accesorios';
 
+export interface ProductComboOffer {
+  units: number;
+  comboPrice: number;
+  regularTotal: number;
+  savings: number;
+  label: string;
+}
+
+export interface MixedComboItem {
+  id: string;
+  name: string;
+  itemsSummary: string;
+  comboPrice: number;
+  regularPrice: number;
+  savings: number;
+  badge?: string;
+  productSlugs: string[];
+}
+
 export interface WholesaleTier {
   minQty: number;
   maxQty?: number;
-  unitPrice?: number;
+  unitPrice: number;
+  bundlePrice?: number;
   label: string;
   note?: string;
 }
 
 export interface ProductPricing {
-  retailPrice?: number;
+  retailPrice: number;
   compareAtRetailPrice?: number;
-  merchantPrice?: number;
-  merchantMinQty?: number;
-  wholesaleTiers?: WholesaleTier[];
+  comboOffer?: ProductComboOffer;
+  merchantPrice: number;
+  merchantMinQty: number;
+  wholesaleTiers: WholesaleTier[];
   hasMerchantTier: boolean;
   promoHighlight?: string;
 }
 
 export interface ProductCommercialInfo {
-  retailPrice?: number;
+  retailPrice: number;
   compareAtRetailPrice?: number;
-  merchantPrice?: number;
-  merchantMinQty?: number;
-  wholesaleTiers?: WholesaleTier[];
+  comboOffer?: ProductComboOffer;
+  merchantPrice: number;
+  merchantMinQty: number;
+  wholesaleTiers: WholesaleTier[];
   hasMerchantTier: boolean;
   promoHighlight?: string;
 }
@@ -38,6 +60,7 @@ export interface ProductInternalRecord {
   sku: string;
   slug: string;
   name: string;
+  shortName: string;
   category: ProductCategorySlug;
   shortDescription: string;
   description: string;

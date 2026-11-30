@@ -1,46 +1,61 @@
 import { BUSINESS_CONFIG } from '@/config/business';
 
-export function buildWhatsAppUrl(message: string): string {
-  const cleanPhone = BUSINESS_CONFIG.contact.whatsappNumber.replace(/\D/g, '');
-  return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
+function buildWhatsAppUrl(message: string): string {
+  const encoded = encodeURIComponent(message);
+  return `https://wa.me/${BUSINESS_CONFIG.whatsappNumber}?text=${encoded}`;
 }
 
 export function getGeneralInquiryUrl(): string {
   return buildWhatsAppUrl(
-    'Hola FT Market EC, vengo desde su página web y deseo conocer sus precios y promociones vigentes.'
+    'Hola FT Market EC, me gustaría recibir asesoría sobre los productos y precios disponibles.'
   );
 }
 
 export function getWholesaleInquiryUrl(): string {
   return buildWhatsAppUrl(
-    'Hola FT Market EC, tengo un negocio / emprendimiento y me interesa conocer el catálogo con precios especiales para comerciantes y mayoristas.'
+    'Hola FT Market EC, soy comerciante / emprendedor y me interesa comprar a precios mayoristas. ¿Podrían confirmarme disponibilidad?'
   );
 }
 
-export interface ProductOrderParams {
-  productName: string;
-  sku: string;
-  quantity: number;
-  customerType: 'Minorista (Uso personal)' | 'Comerciante / Mayorista';
-  productUrl: string;
-}
-
-export function buildProductOrderUrl({
-  productName,
-  sku,
-  quantity,
-  customerType,
-  productUrl,
-}: ProductOrderParams): string {
+export function buildComboOrderUrl(params: {
+  comboName: string;
+  itemsSummary: string;
+  comboPrice: number;
+}): string {
   const message = [
-    `Hola FT Market EC, me interesa este producto de su catálogo y quisiera conocer su precio y promociones vigentes:`,
-    ``,
-    `• Producto: ${productName} (${sku})`,
-    `• Modalidad de compra: ${customerType}`,
-    `• Cantidad estimada: ${quantity} ${quantity === 1 ? 'unidad' : 'unidades'}`,
-    `• Enlace: ${productUrl}`,
+    'Hola FT Market EC, deseo solicitar una promoción en combo:',
+    `• Promoción: ${params.comboName}`,
+    `• Detalle: ${params.itemsSummary}`,
+    `• Precio promocional: $${params.comboPrice.toFixed(2)}`,
+    '¿Me confirman disponibilidad y envío?',
   ].join('\n');
 
   return buildWhatsAppUrl(message);
+}
+
+export function buildProductOrderUrl(params: {
+  productName: string;
+  sku: string;
+  quantity: number;
+  customerType: string;
+  estimatedTotal?: string;
+  productUrl?: string;
+}): string {
+  const lines = [
+    'Hola FT Market EC, deseo consultar / realizar el siguiente pedido:',
+    `• Producto: ${params.productName} (${params.sku})`,
+    `• Modalidad: ${params.customerType}`,
+    `• Cantidad: ${params.quantity} ${params.quantity === 1 ? 'unidad' : 'unidades'}`,
+  ];
+
+  if (params.estimatedTotal) {
+    lines.push(`• Valor estimado: ${params.estimatedTotal}`);
+  }
+
+  if (params.productUrl) {
+    lines.push(`• Referencia: ${params.productUrl}`);
+  }
+
+  return buildWhatsAppUrl(lines.join('\n'));
 }
 

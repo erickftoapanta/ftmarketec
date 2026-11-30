@@ -1,5 +1,6 @@
-import { INTERNAL_CATALOG } from '@/data/catalog';
+import { INTERNAL_CATALOG, MIXED_COMBOS } from '@/data/catalog';
 import {
+  MixedComboItem,
   ProductCategorySlug,
   ProductInternalRecord,
   PublicProduct,
@@ -14,6 +15,7 @@ function toPublicProduct(record: ProductInternalRecord): PublicProduct {
     commercial: {
       retailPrice: pricing.retailPrice,
       compareAtRetailPrice: pricing.compareAtRetailPrice,
+      comboOffer: pricing.comboOffer,
       merchantPrice: pricing.merchantPrice,
       merchantMinQty: pricing.merchantMinQty,
       wholesaleTiers: pricing.wholesaleTiers,
@@ -37,6 +39,10 @@ export function getOfferProducts(): PublicProduct[] {
   return INTERNAL_CATALOG.filter(
     (item) => item.isPublished && Boolean(item.pricing.promoHighlight)
   ).map(toPublicProduct);
+}
+
+export function getMixedCombos(): MixedComboItem[] {
+  return MIXED_COMBOS;
 }
 
 export function getProductBySlug(slug: string): PublicProduct | undefined {

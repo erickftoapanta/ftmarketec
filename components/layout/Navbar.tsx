@@ -12,7 +12,8 @@ const NAV_ITEMS = [
   { href: '/', label: 'Inicio' },
   { href: '/catalogo', label: 'Catálogo' },
   { href: '/ofertas', label: 'Ofertas' },
-  { href: '/comerciantes', label: 'Precios para comerciantes' },
+  { href: '/comerciantes', label: 'Comerciantes' },
+  { href: '/crear-catalogo', label: 'Crear mi catálogo' },
   { href: '/nosotros', label: 'Nosotros' },
   { href: '/contacto', label: 'Contacto' },
 ];

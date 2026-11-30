@@ -10,13 +10,12 @@ interface ProductCardProps {
 
 export function ProductCard({ product }: ProductCardProps) {
   const category = getCategoryBySlug(product.category);
-  const { retailPrice, compareAtRetailPrice, merchantPrice, promoHighlight } =
+  const { retailPrice, comboOffer, merchantPrice, merchantMinQty, promoHighlight } =
     product.commercial;
 
   return (
     <article className="group bg-white border border-slate-200 hover:border-[#104F91]/50 rounded-sm flex flex-col justify-between transition-all duration-200 hover:shadow-[0_8px_24px_rgba(8,38,77,0.07)] overflow-hidden">
       <div>
-        {/* Lienzo fotográfico sin recortes */}
         <Link
           href={`/producto/${product.slug}`}
           className="relative block aspect-square bg-white border-b border-slate-100 overflow-hidden"
@@ -30,14 +29,13 @@ export function ProductCard({ product }: ProductCardProps) {
           />
 
           {promoHighlight && (
-            <span className="absolute top-2 left-2 right-2 sm:right-auto max-w-[calc(100%-1rem)] truncate bg-[#FF9417] text-white text-[10px] sm:text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-sm">
+            <span className="absolute top-2 left-2 max-w-[calc(100%-1rem)] truncate bg-[#FF9417] text-white text-[10px] sm:text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-sm">
               {promoHighlight}
             </span>
           )}
         </Link>
 
-        {/* Información del artículo */}
-        <div className="p-3 sm:p-4 space-y-2">
+        <div className="p-3 sm:p-4 space-y-1.5">
           <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px]">
             <span className="font-semibold text-[#104F91] truncate">
               {category?.name ?? 'Catálogo'}
@@ -60,7 +58,6 @@ export function ProductCard({ product }: ProductCardProps) {
         </div>
       </div>
 
-      {/* Bloque comercial y CTA */}
       <div className="px-3 pb-3 sm:px-4 sm:pb-4 pt-1 space-y-2.5">
         <div className="bg-[#F7F9FC] border border-slate-200/80 rounded-sm p-2 sm:p-2.5 space-y-1.5">
           {/* Precio minorista */}
@@ -68,36 +65,31 @@ export function ProductCard({ product }: ProductCardProps) {
             <span className="text-[10px] sm:text-[11px] font-medium text-slate-500">
               Minorista
             </span>
-            <div className="text-right">
-              {typeof retailPrice === 'number' ? (
-                <div className="flex items-baseline justify-end gap-1.5">
-                  {typeof compareAtRetailPrice === 'number' && (
-                    <span className="text-[10px] text-slate-400 line-through">
-                      ${compareAtRetailPrice.toFixed(2)}
-                    </span>
-                  )}
-                  <span className="font-heading text-sm sm:text-base font-extrabold text-[#08264D]">
-                    ${retailPrice.toFixed(2)}
-                  </span>
-                </div>
-              ) : (
-                <span className="text-[11px] sm:text-xs font-bold text-[#08264D]">
-                  Consultar
-                </span>
-              )}
-            </div>
+            <span className="font-heading text-sm sm:text-base font-extrabold text-[#08264D]">
+              ${retailPrice.toFixed(2)}
+            </span>
           </div>
 
-          {/* Indicador comerciante */}
+          {/* Combo promocional */}
+          {comboOffer && (
+            <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] text-[#08264D]">
+              <span className="text-slate-600">
+                Combo {comboOffer.units} uds.
+              </span>
+              <span className="font-bold text-[#FF9417]">
+                ${comboOffer.comboPrice.toFixed(2)}
+              </span>
+            </div>
+          )}
+
+          {/* Precio comerciante */}
           <div className="pt-1 border-t border-slate-200/80 flex items-center justify-between gap-1 text-[10px] sm:text-[11px]">
             <span className="inline-flex items-center gap-1 font-semibold text-[#104F91] truncate">
               <Store className="w-3 h-3 shrink-0" />
-              <span>Comerciante</span>
+              <span>Mayorista ({merchantMinQty}+)</span>
             </span>
-            <span className="font-bold text-[#08264D] shrink-0">
-              {typeof merchantPrice === 'number'
-                ? `$${merchantPrice.toFixed(2)}`
-                : 'Por volumen'}
+            <span className="font-bold text-[#104F91] shrink-0">
+              ${merchantPrice.toFixed(2)} c/u
             </span>
           </div>
         </div>
