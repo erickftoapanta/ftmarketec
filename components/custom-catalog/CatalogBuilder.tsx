@@ -215,7 +215,6 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
 
   return (
     <div ref={catalogTopRef} className="space-y-10">
-      {/* Barra de búsqueda y filtros por categoría */}
       <div className="bg-white border border-slate-200 rounded-sm p-4 sm:p-5 space-y-4">
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -258,9 +257,7 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
         </div>
       </div>
 
-      {/* Layout principal: Catálogo a la izquierda + Mi catálogo personalizado a la derecha */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Catálogo de productos disponibles */}
         <div className="lg:col-span-7 xl:col-span-8 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="font-heading text-lg sm:text-xl font-extrabold text-[#08264D]">
@@ -389,7 +386,6 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
           )}
         </div>
 
-        {/* Sección: Mi catálogo personalizado */}
         <aside className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-24 space-y-5">
           <div className="bg-white border border-slate-200 rounded-sm overflow-hidden">
             <div className="bg-[#08264D] text-white px-5 py-4 flex items-center justify-between gap-3">
@@ -486,5 +482,138 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
                                 <button
                                   type="button"
                                   onClick={() =>
+                                    handleUpdateQuantity(
+                                      product.id,
+                                      quantity + 1
+                                    )
+                                  }
+                                  aria-label="Aumentar cantidad"
+                                  className="p-1.5 text-slate-600 hover:text-[#08264D]"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    )}
+                  </div>
 
-                                    
+                  <div className="bg-[#F7F9FC] border border-slate-200 rounded-sm p-3.5 space-y-2">
+                    <div className="flex items-center justify-between text-xs text-slate-600">
+                      <span>Artículos seleccionados:</span>
+                      <span className="font-semibold text-[#08264D]">
+                        {totalProductsCount} ({totalUnitsCount}{' '}
+                        {totalUnitsCount === 1 ? 'unidad' : 'unidades'})
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between pt-2 border-t border-slate-200">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#08264D]">
+                        Total estimado:
+                      </span>
+                      <span className="font-heading text-xl font-extrabold text-[#104F91]">
+                        ${estimatedTotal.toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={handleGenerateCatalog}
+                      className="w-full inline-flex items-center justify-center gap-2 bg-[#FF9417] hover:bg-[#E57F06] text-white font-bold text-sm py-3 px-4 rounded-sm transition-colors"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      <span>Generar mi catálogo</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        catalogTopRef.current?.scrollIntoView({
+                          behavior: 'smooth',
+                        })
+                      }
+                      className="w-full inline-flex items-center justify-center gap-1.5 bg-white hover:bg-[#F7F9FC] text-[#08264D] border border-slate-300 font-semibold text-xs py-2.5 px-4 rounded-sm transition-colors"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                      <span>Seguir agregando productos</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
+          {generatedUrl && (
+            <div
+              ref={generatedBoxRef}
+              className="bg-white border-2 border-[#104F91] rounded-sm p-5 space-y-4 shadow-[0_8px_24px_rgba(8,38,77,0.08)]"
+            >
+              <div className="space-y-1">
+                <span className="inline-block text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-sm">
+                  Enlace único generado
+                </span>
+                <h3 className="font-heading text-base font-extrabold text-[#08264D]">
+                  Tu catálogo digital está listo
+                </h3>
+                <p className="text-xs text-slate-600">
+                  Compártelo por WhatsApp o copia el enlace para abrirlo desde cualquier dispositivo.
+                </p>
+              </div>
+
+              <div className="bg-[#F7F9FC] border border-slate-200 rounded-sm p-2.5">
+                <p className="font-mono text-xs text-[#08264D] break-all select-all">
+                  {generatedUrl}
+                </p>
+              </div>
+
+              <div className="space-y-2.5">
+                <a
+                  href={whatsappShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full inline-flex items-center justify-center gap-2 bg-[#FF9417] hover:bg-[#E57F06] text-white font-bold text-xs sm:text-sm py-3 px-4 rounded-sm transition-colors"
+                >
+                  <MessageSquare className="w-4 h-4 shrink-0" />
+                  <span>Compartir mi catálogo por WhatsApp</span>
+                </a>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyLink}
+                    className="inline-flex items-center justify-center gap-1.5 bg-[#08264D] hover:bg-[#104F91] text-white font-bold text-xs py-2.5 px-3 rounded-sm transition-colors"
+                  >
+                    {copied ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-[#FF9417]" />
+                        <span>Enlace copiado</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copiar enlace</span>
+                      </>
+                    )}
+                  </button>
+
+                  <Link
+                    href={relativePreviewPath}
+                    target="_blank"
+                    className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-[#F7F9FC] text-[#08264D] border border-slate-300 font-bold text-xs py-2.5 px-3 rounded-sm transition-colors"
+                  >
+                    <span>Ver catálogo</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
