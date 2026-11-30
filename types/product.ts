@@ -8,8 +8,9 @@ export type ProductCategorySlug =
 export interface WholesaleTier {
   minQty: number;
   maxQty?: number;
-  unitPrice: number;
-  label?: string;
+  unitPrice?: number;
+  label: string;
+  note?: string;
 }
 
 export interface ProductPricing {
@@ -23,8 +24,12 @@ export interface ProductPricing {
 }
 
 export interface ProductCommercialInfo {
-  hasMerchantTier: boolean;
+  retailPrice?: number;
+  compareAtRetailPrice?: number;
+  merchantPrice?: number;
   merchantMinQty?: number;
+  wholesaleTiers?: WholesaleTier[];
+  hasMerchantTier: boolean;
   promoHighlight?: string;
 }
 

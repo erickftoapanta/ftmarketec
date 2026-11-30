@@ -1,33 +1,46 @@
 @import "tailwindcss";
 
-@theme inline {
-  --color-brand-navy: #041E42;
-  --color-brand-blue: #003B8E;
-  --color-brand-orange: #F5820D;
-  --color-brand-orange-hover: #D96B00;
-  --color-surface-canvas: #F8FAFC;
-  --color-surface-card: #FFFFFF;
-  --color-border-subtle: #E2E8F0;
-
-  --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
-  --font-heading: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+:root {
+  --brand-primary: #104F91;
+  --brand-dark: #08264D;
+  --brand-accent: #FF9417;
+  --brand-accent-hover: #E57F06;
+  --surface-white: #FFFFFF;
+  --surface-neutral: #F7F9FC;
+  --surface-secondary: #F1F5F9;
+  --border-subtle: #E2E8F0;
 }
 
-@layer base {
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+}
+
+body {
+  background-color: var(--surface-white);
+  color: var(--brand-dark);
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, h4, .font-heading {
+  font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+}
+
+@media (prefers-reduced-motion: reduce) {
   html {
-    scroll-behavior: smooth;
-    background-color: #FFFFFF;
-    color: #0F172A;
+    scroll-behavior: auto;
   }
 
-  h1, h2, h3, h4, h5, h6 {
-    font-family: var(--font-jakarta), system-ui, sans-serif;
-    color: #041E42;
-    letter-spacing: -0.02em;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
-}
-
-.tabular-price {
-  font-variant-numeric: tabular-nums;
 }
 

@@ -1,17 +1,8 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import {
-  MessageSquare,
-  PackageCheck,
-  PackageX,
-  ArrowUpRight,
-  Tag,
-  Store,
-} from 'lucide-react';
+import { ArrowUpRight, Store } from 'lucide-react';
 import { PublicProduct } from '@/types/product';
 import { getCategoryBySlug } from '@/data/categories';
-import { buildProductOrderUrl } from '@/lib/utils/whatsapp';
-import { BUSINESS_CONFIG } from '@/config/business';
 
 interface ProductCardProps {
   product: PublicProduct;
@@ -19,129 +10,105 @@ interface ProductCardProps {
 
 export function ProductCard({ product }: ProductCardProps) {
   const category = getCategoryBySlug(product.category);
-  const inStock = product.stock > 0;
-  const productFullUrl = `${BUSINESS_CONFIG.domain}/producto/${product.slug}`;
-  const secondaryImage = product.images.gallery[1];
-
-  const inquiryUrl = buildProductOrderUrl({
-    productName: product.name,
-    sku: product.sku,
-    quantity: 1,
-    customerType: 'Minorista (Uso personal)',
-    productUrl: productFullUrl,
-  });
+  const { retailPrice, compareAtRetailPrice, merchantPrice, promoHighlight } =
+    product.commercial;
 
   return (
-    <article className="group bg-white border border-slate-200 rounded-md overflow-hidden flex flex-col justify-between transition-colors hover:border-slate-300">
+    <article className="group bg-white border border-slate-200 hover:border-[#104F91]/50 rounded-sm flex flex-col justify-between transition-all duration-200 hover:shadow-[0_8px_24px_rgba(8,38,77,0.07)] overflow-hidden">
       <div>
+        {/* Lienzo fotográfico sin recortes */}
         <Link
           href={`/producto/${product.slug}`}
-          className="relative block aspect-square bg-slate-50 border-b border-slate-100 overflow-hidden"
+          className="relative block aspect-square bg-white border-b border-slate-100 overflow-hidden"
         >
           <Image
             src={product.images.main}
             alt={product.name}
             fill
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-            className={`object-cover object-center transition-all duration-300 ${
-              secondaryImage ? 'group-hover:opacity-0' : 'group-hover:scale-[1.03]'
-            }`}
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+            className="object-contain p-2.5 sm:p-4 transition-transform duration-300 group-hover:scale-[1.03]"
           />
 
-          {secondaryImage && (
-            <Image
-              src={secondaryImage}
-              alt={`${product.name} - vista alternativa`}
-              fill
-              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-              className="object-cover object-center opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-            />
-          )}
-
-          {product.commercial.promoHighlight && (
-            <span className="absolute top-3 left-3 z-10 bg-[#F5820D] text-white text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-sm">
-              {product.commercial.promoHighlight}
+          {promoHighlight && (
+            <span className="absolute top-2 left-2 right-2 sm:right-auto max-w-[calc(100%-1rem)] truncate bg-[#FF9417] text-white text-[10px] sm:text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-sm">
+              {promoHighlight}
             </span>
           )}
         </Link>
 
-        <div className="p-4 sm:p-5 space-y-2.5">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-medium text-slate-500 truncate">
+        {/* Información del artículo */}
+        <div className="p-3 sm:p-4 space-y-2">
+          <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px]">
+            <span className="font-semibold text-[#104F91] truncate">
               {category?.name ?? 'Catálogo'}
             </span>
-            {inStock ? (
-              <span className="inline-flex items-center gap-1 text-[#0D7A3E] font-medium shrink-0">
-                <PackageCheck className="w-3.5 h-3.5" />
-                <span>Stock disponible</span>
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-slate-400 font-medium shrink-0">
-                <PackageX className="w-3.5 h-3.5" />
-                <span>Bajo pedido</span>
-              </span>
-            )}
+            <span className="hidden sm:inline-flex items-center gap-1 text-emerald-700 font-medium shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+              En stock
+            </span>
           </div>
 
-          <div>
-            <Link href={`/producto/${product.slug}`}>
-              <h3 className="text-base font-bold text-[#041E42] group-hover:text-[#003B8E] transition-colors line-clamp-2">
-                {product.name}
-              </h3>
-            </Link>
-            <p className="mt-1.5 text-xs sm:text-sm text-slate-600 line-clamp-2 leading-relaxed">
-              {product.shortDescription}
-            </p>
-          </div>
+          <Link href={`/producto/${product.slug}`} className="block">
+            <h3 className="font-heading text-xs sm:text-[15px] font-bold text-[#08264D] group-hover:text-[#104F91] leading-snug line-clamp-2 transition-colors">
+              {product.name}
+            </h3>
+          </Link>
+
+          <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed line-clamp-2">
+            {product.shortDescription}
+          </p>
         </div>
       </div>
 
-      {/* Bloque de propuesta comercial sin precios numéricos */}
-      <div className="px-4 sm:px-5 pb-5 pt-3 border-t border-slate-100 space-y-3">
-        <div className="bg-[#F8FAFC] border border-slate-200 rounded-sm p-2.5 space-y-1.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#041E42]">
-              <Tag className="w-3.5 h-3.5 text-[#F5820D]" />
-              <span>Venta individual y combos</span>
+      {/* Bloque comercial y CTA */}
+      <div className="px-3 pb-3 sm:px-4 sm:pb-4 pt-1 space-y-2.5">
+        <div className="bg-[#F7F9FC] border border-slate-200/80 rounded-sm p-2 sm:p-2.5 space-y-1.5">
+          {/* Precio minorista */}
+          <div className="flex items-baseline justify-between gap-1">
+            <span className="text-[10px] sm:text-[11px] font-medium text-slate-500">
+              Minorista
             </span>
-            <span className="text-[11px] font-medium text-slate-500">
-              Desde 1 ud.
-            </span>
+            <div className="text-right">
+              {typeof retailPrice === 'number' ? (
+                <div className="flex items-baseline justify-end gap-1.5">
+                  {typeof compareAtRetailPrice === 'number' && (
+                    <span className="text-[10px] text-slate-400 line-through">
+                      ${compareAtRetailPrice.toFixed(2)}
+                    </span>
+                  )}
+                  <span className="font-heading text-sm sm:text-base font-extrabold text-[#08264D]">
+                    ${retailPrice.toFixed(2)}
+                  </span>
+                </div>
+              ) : (
+                <span className="text-[11px] sm:text-xs font-bold text-[#08264D]">
+                  Consultar
+                </span>
+              )}
+            </div>
           </div>
 
-          {product.commercial.hasMerchantTier && (
-            <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-200/70">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#003B8E]">
-                <Store className="w-3.5 h-3.5" />
-                <span>Tarifa especial comerciante</span>
-              </span>
-              <span className="text-[11px] font-semibold text-[#003B8E]">
-                {product.commercial.merchantMinQty
-                  ? `Desde ${product.commercial.merchantMinQty} uds.`
-                  : 'Por volumen'}
-              </span>
-            </div>
-          )}
+          {/* Indicador comerciante */}
+          <div className="pt-1 border-t border-slate-200/80 flex items-center justify-between gap-1 text-[10px] sm:text-[11px]">
+            <span className="inline-flex items-center gap-1 font-semibold text-[#104F91] truncate">
+              <Store className="w-3 h-3 shrink-0" />
+              <span>Comerciante</span>
+            </span>
+            <span className="font-bold text-[#08264D] shrink-0">
+              {typeof merchantPrice === 'number'
+                ? `$${merchantPrice.toFixed(2)}`
+                : 'Por volumen'}
+            </span>
+          </div>
         </div>
 
-        <div className="grid grid-cols-5 gap-2">
-          <Link
-            href={`/producto/${product.slug}`}
-            className="col-span-2 inline-flex items-center justify-center gap-1 bg-white hover:bg-slate-50 text-[#041E42] border border-slate-300 text-xs font-semibold py-2.5 px-2 rounded-md transition-colors"
-          >
-            <span>Detalles</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </Link>
-          <a
-            href={inquiryUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="col-span-3 inline-flex items-center justify-center gap-1.5 bg-[#F5820D] hover:bg-[#D96B00] text-white text-xs font-semibold py-2.5 px-2.5 rounded-md transition-colors"
-          >
-            <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-            <span>Consultar precio</span>
-          </a>
-        </div>
+        <Link
+          href={`/producto/${product.slug}`}
+          className="w-full inline-flex items-center justify-center gap-1.5 bg-[#08264D] group-hover:bg-[#104F91] text-white font-semibold text-xs sm:text-[13px] py-2 sm:py-2.5 px-3 rounded-sm transition-colors"
+        >
+          <span>Ver detalles</span>
+          <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+        </Link>
       </div>
     </article>
   );

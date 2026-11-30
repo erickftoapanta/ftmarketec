@@ -1,44 +1,49 @@
-import type { Metadata } from 'next';
-import { Inter, Plus_Jakarta_Sans } from 'next/font/google';
+import type { Metadata, Viewport } from 'next';
+import { Plus_Jakarta_Sans, Inter } from 'next/font/google';
 import './globals.css';
+import { BUSINESS_CONFIG } from '@/config/business';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
-import { FloatingWhatsApp } from '@/components/whatsapp/FloatingWhatsApp';
-import { BUSINESS_CONFIG } from '@/config/business';
+import { WhatsAppFloat } from '@/components/whatsapp/WhatsAppFloat';
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['600', '700', '800'],
+  variable: '--font-jakarta',
+  display: 'swap',
+});
 
 const inter = Inter({
   subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
   variable: '--font-inter',
   display: 'swap',
 });
 
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  variable: '--font-jakarta',
-  weight: ['600', '700', '800'],
-  display: 'swap',
-});
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#08264D',
+};
 
 export const metadata: Metadata = {
+  metadataBase: new URL(BUSINESS_CONFIG.domain),
   title: {
-    default: `${BUSINESS_CONFIG.name} | Proveedores y Distribución en Ecuador`,
+    default: `${BUSINESS_CONFIG.name} | ${BUSINESS_CONFIG.tagline}`,
     template: `%s | ${BUSINESS_CONFIG.name}`,
   },
   description: BUSINESS_CONFIG.description,
-  keywords: [
-    'proveedores en Ecuador',
-    'productos al por mayor Ecuador',
-    'precios para comerciantes',
-    'distribución de productos Ecuador',
-    'productos para emprendedores',
-    'FT Market EC',
-  ],
   openGraph: {
-    title: `${BUSINESS_CONFIG.name} | Comercialización y Distribución en Ecuador`,
-    description: BUSINESS_CONFIG.description,
     type: 'website',
     locale: 'es_EC',
+    url: BUSINESS_CONFIG.domain,
     siteName: BUSINESS_CONFIG.name,
+    title: `${BUSINESS_CONFIG.name} — ${BUSINESS_CONFIG.tagline}`,
+    description: BUSINESS_CONFIG.description,
+  },
+  robots: {
+    index: true,
+    follow: true,
   },
 };
 
@@ -48,12 +53,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" className={`${inter.variable} ${plusJakarta.variable}`}>
-      <body className="min-h-screen flex flex-col bg-white text-slate-900 antialiased">
+    <html lang="es" className={`${jakarta.variable} ${inter.variable}`}>
+      <body className="min-h-screen flex flex-col bg-white text-[#08264D]">
         <Navbar />
         <main className="flex-1">{children}</main>
         <Footer />
-        <FloatingWhatsApp />
+        <WhatsAppFloat />
       </body>
     </html>
   );

@@ -6,12 +6,18 @@ import {
 } from '@/types/product';
 
 function toPublicProduct(record: ProductInternalRecord): PublicProduct {
-  const { acquisitionCost: _hiddenCost, pricing, ...baseData } = record;
+  const { acquisitionCost: _hiddenCost, pricing, ...publicFields } = record;
+  void _hiddenCost;
+
   return {
-    ...baseData,
+    ...publicFields,
     commercial: {
-      hasMerchantTier: pricing.hasMerchantTier,
+      retailPrice: pricing.retailPrice,
+      compareAtRetailPrice: pricing.compareAtRetailPrice,
+      merchantPrice: pricing.merchantPrice,
       merchantMinQty: pricing.merchantMinQty,
+      wholesaleTiers: pricing.wholesaleTiers,
+      hasMerchantTier: pricing.hasMerchantTier,
       promoHighlight: pricing.promoHighlight,
     },
   };
@@ -22,9 +28,9 @@ export function getPublishedProducts(): PublicProduct[] {
 }
 
 export function getFeaturedProducts(): PublicProduct[] {
-  return INTERNAL_CATALOG.filter((item) => item.isPublished && item.isFeatured).map(
-    toPublicProduct
-  );
+  return INTERNAL_CATALOG.filter(
+    (item) => item.isPublished && item.isFeatured
+  ).map(toPublicProduct);
 }
 
 export function getOfferProducts(): PublicProduct[] {
@@ -45,15 +51,9 @@ export function getRelatedProducts(
   excludeId: string,
   limit = 4
 ): PublicProduct[] {
-  const sameCategory = INTERNAL_CATALOG.filter(
-    (item) =>
-      item.isPublished && item.category === category && item.id !== excludeId
-  );
-  const others = INTERNAL_CATALOG.filter(
-    (item) =>
-      item.isPublished && item.category !== category && item.id !== excludeId
-  );
-
-  return [...sameCategory, ...others].slice(0, limit).map(toPublicProduct);
+  const published = getPublishedProducts().filter((p) => p.id !== excludeId);
+  const sameCategory = published.filter((p) => p.category === category);
+  const others = published.filter((p) => p.category !== category);
+  return [...sameCategory, ...others].slice(0, limit);
 }
 

@@ -15,7 +15,7 @@ export const INTERNAL_CATALOG: ProductInternalRecord[] = [
       'Plataforma antideslizante reforzada de alta estabilidad',
       'Balón de PVC resistente al desgaste y uso continuo',
       'Fomenta el equilibrio, coordinación y actividad física',
-      'Incluye válvula estándar para inflado rápido',
+      'Incluye bomba de aire y válvula para inflado rápido',
     ],
     images: {
       main: '/products/pogo-ball-1.jpg',
@@ -30,8 +30,30 @@ export const INTERNAL_CATALOG: ProductInternalRecord[] = [
     pricing: {
       retailPrice: 22.99,
       merchantPrice: 14.99,
+      merchantMinQty: 12,
+      wholesaleTiers: [
+        {
+          minQty: 1,
+          maxQty: 1,
+          unitPrice: 22.99,
+          label: '1 unidad · Compra individual',
+          note: 'Envío disponible a todo el Ecuador',
+        },
+        {
+          minQty: 2,
+          maxQty: 11,
+          label: '2 a 11 unidades · Combo ahorro',
+          note: 'Descuento progresivo por combo',
+        },
+        {
+          minQty: 12,
+          unitPrice: 14.99,
+          label: '12+ unidades · Tarifa comerciante',
+          note: 'Precio directo para reventa y negocios',
+        },
+      ],
       hasMerchantTier: true,
-      promoHighlight: 'Promoción y envío disponibles',
+      promoHighlight: 'Envío gratis · Precio mayorista disponible',
     },
     stock: 24,
     isPublished: true,
@@ -65,8 +87,27 @@ export const INTERNAL_CATALOG: ProductInternalRecord[] = [
     },
     acquisitionCost: 0,
     pricing: {
+      wholesaleTiers: [
+        {
+          minQty: 1,
+          maxQty: 1,
+          label: '1 unidad · Uso hogar',
+          note: 'Consulta precio unitario vigente',
+        },
+        {
+          minQty: 2,
+          maxQty: 11,
+          label: 'Combo 2 o 3 unidades',
+          note: 'Promoción especial por paquete',
+        },
+        {
+          minQty: 12,
+          label: '12+ unidades · Comerciante',
+          note: 'Tarifa preferencial por caja o volumen',
+        },
+      ],
       hasMerchantTier: true,
-      promoHighlight: 'Consulta combo por cantidad',
+      promoHighlight: 'Combo ahorro disponible',
     },
     stock: 200,
     isPublished: true,
@@ -100,6 +141,25 @@ export const INTERNAL_CATALOG: ProductInternalRecord[] = [
     },
     acquisitionCost: 0,
     pricing: {
+      wholesaleTiers: [
+        {
+          minQty: 1,
+          maxQty: 5,
+          label: '1 a 5 unidades · Minorista',
+          note: 'Compra individual o familiar',
+        },
+        {
+          minQty: 6,
+          maxQty: 23,
+          label: '6 a 23 unidades · Emprendedor',
+          note: 'Descuento por media o docena',
+        },
+        {
+          minQty: 24,
+          label: '24+ unidades · Mayorista',
+          note: 'Tarifa directa por lote para bazares',
+        },
+      ],
       hasMerchantTier: true,
       promoHighlight: 'Tarifa especial por lote',
     },
@@ -135,6 +195,25 @@ export const INTERNAL_CATALOG: ProductInternalRecord[] = [
     },
     acquisitionCost: 0,
     pricing: {
+      wholesaleTiers: [
+        {
+          minQty: 1,
+          maxQty: 1,
+          label: '1 unidad · Uso personal',
+          note: 'Entrega inmediata verificada',
+        },
+        {
+          minQty: 2,
+          maxQty: 5,
+          label: '2 a 5 unidades · Combo hogar',
+          note: 'Precio preferencial por varias habitaciones',
+        },
+        {
+          minQty: 6,
+          label: '6+ unidades · Comerciante',
+          note: 'Tarifa especial para ferreterías y reventa',
+        },
+      ],
       hasMerchantTier: true,
       promoHighlight: 'Oferta vigente · Stock inmediato',
     },
@@ -170,8 +249,27 @@ export const INTERNAL_CATALOG: ProductInternalRecord[] = [
     },
     acquisitionCost: 0,
     pricing: {
+      wholesaleTiers: [
+        {
+          minQty: 1,
+          maxQty: 2,
+          label: '1 a 2 kits · Uso particular',
+          note: 'Kit completo de 845 piezas en total',
+        },
+        {
+          minQty: 3,
+          maxQty: 5,
+          label: '3 a 5 kits · Taller automotriz',
+          note: 'Descuento por abastecimiento de taller',
+        },
+        {
+          minQty: 6,
+          label: '6+ kits · Distribuidor',
+          note: 'Tarifa mayorista para tecnicentros y reventa',
+        },
+      ],
       hasMerchantTier: true,
-      promoHighlight: 'Ideal para reventa · Consulta pack',
+      promoHighlight: 'Kit completo · Ideal talleres y reventa',
     },
     stock: 24,
     isPublished: true,

@@ -7,9 +7,9 @@ import { getGeneralInquiryUrl } from '@/lib/utils/whatsapp';
 const NAV_LINKS = [
   { href: '/', label: 'Inicio' },
   { href: '/catalogo', label: 'Catálogo' },
-  { href: '/comerciantes', label: 'Comerciantes y Mayoristas' },
   { href: '/ofertas', label: 'Ofertas vigentes' },
-  { href: '/nosotros', label: 'Sobre nosotros' },
+  { href: '/comerciantes', label: 'Precios para comerciantes' },
+  { href: '/nosotros', label: 'Nosotros' },
   { href: '/envios', label: 'Envíos y cobertura' },
   { href: '/contacto', label: 'Contacto' },
 ];
@@ -18,33 +18,33 @@ export function Footer() {
   const currentYear = 2026;
 
   return (
-    <footer className="bg-[#041E42] text-slate-300 border-t border-slate-800">
+    <footer className="bg-[#08264D] text-slate-300 border-t border-slate-800 pb-16 sm:pb-0">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10">
           {/* Columna 1: Marca */}
           <div className="lg:col-span-4 space-y-4">
             <Link href="/" className="inline-flex items-center gap-3">
-              <div className="relative w-10 h-10 bg-white rounded-sm overflow-hidden shrink-0">
+              <div className="relative w-11 h-11 bg-white rounded-sm overflow-hidden shrink-0">
                 <Image
                   src="/logo.png"
                   alt="FT Market EC"
                   fill
-                  sizes="40px"
+                  sizes="44px"
                   className="object-contain p-1"
                 />
               </div>
               <div>
-                <span className="block text-base font-extrabold text-white tracking-tight">
+                <span className="block font-heading text-base font-extrabold text-white tracking-tight">
                   FT Market EC
                 </span>
-                <span className="block text-[11px] uppercase tracking-wider text-slate-400">
-                  Distribución en Ecuador
+                <span className="block text-[11px] font-medium text-slate-400">
+                  {BUSINESS_CONFIG.tagline}
                 </span>
               </div>
             </Link>
 
             <p className="text-xs sm:text-sm text-slate-400 leading-relaxed max-w-sm">
-              Comercialización directa de productos seleccionados de alta rotación para consumidores finales, emprendedores y comercios en todo el país.
+              Comercialización directa de productos seleccionados de alta rotación para consumidores finales, emprendedores y comercios en todo el Ecuador.
             </p>
           </div>
 
@@ -74,7 +74,7 @@ export function Footer() {
             </h3>
             <ul className="space-y-3.5 text-sm">
               <li className="flex items-start gap-2.5">
-                <Phone className="w-4 h-4 text-[#F5820D] shrink-0 mt-1" />
+                <Phone className="w-4 h-4 text-[#FF9417] shrink-0 mt-1" />
                 <a
                   href={getGeneralInquiryUrl()}
                   target="_blank"
@@ -86,12 +86,12 @@ export function Footer() {
               </li>
 
               <li className="flex items-start gap-2.5">
-                <MapPin className="w-4 h-4 text-[#F5820D] shrink-0 mt-1" />
+                <MapPin className="w-4 h-4 text-[#FF9417] shrink-0 mt-1" />
                 <span>{BUSINESS_CONFIG.location}</span>
               </li>
 
               <li className="flex items-start gap-2.5">
-                <Clock className="w-4 h-4 text-[#F5820D] shrink-0 mt-1" />
+                <Clock className="w-4 h-4 text-[#FF9417] shrink-0 mt-1" />
                 <div className="space-y-0.5">
                   <span className="block">{BUSINESS_CONFIG.hours.weekdays}</span>
                   <span className="block">{BUSINESS_CONFIG.hours.saturday}</span>
@@ -135,7 +135,7 @@ export function Footer() {
                 href="/envios"
                 className="text-xs text-slate-400 underline hover:text-slate-200 transition-colors"
               >
-                Políticas de privacidad y condiciones
+                Políticas de envío y condiciones
               </Link>
             </div>
           </div>
