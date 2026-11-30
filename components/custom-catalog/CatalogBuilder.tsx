@@ -50,27 +50,22 @@ function getWholesaleInfo(product: PublicProduct): {
     wholesaleUnitPrice?: number;
     wholesaleMinUnits?: number;
     minWholesaleUnits?: number;
-    wholesale?: {
-      unitPrice?: number;
-      price?: number;
-      minUnits?: number;
-    };
+    wholesale?: { unitPrice?: number; price?: number; minUnits?: number };
   };
 
-  const unitPrice =
-    c.wholesalePrice ??
-    c.wholesaleUnitPrice ??
-    c.wholesale?.unitPrice ??
-    c.wholesale?.price ??
-    c.retailPrice;
-
-  const minUnits =
-    c.wholesaleMinUnits ??
-    c.minWholesaleUnits ??
-    c.wholesale?.minUnits ??
-    12;
-
-  return { unitPrice, minUnits };
+  return {
+    unitPrice:
+      c.wholesalePrice ??
+      c.wholesaleUnitPrice ??
+      c.wholesale?.unitPrice ??
+      c.wholesale?.price ??
+      c.retailPrice,
+    minUnits:
+      c.wholesaleMinUnits ??
+      c.minWholesaleUnits ??
+      c.wholesale?.minUnits ??
+      12,
+  };
 }
 
 function calculateLinePricing(
@@ -82,29 +77,22 @@ function calculateLinePricing(
 
   if (mode === 'comerciante') {
     const { unitPrice, minUnits } = getWholesaleInfo(product);
-    const subtotal = quantity * unitPrice;
-    const regular = quantity * retailPrice;
     return {
       activeUnitPrice: unitPrice,
-      subtotal,
-      savings: Math.max(0, regular - subtotal),
+      subtotal: quantity * unitPrice,
       appliedPromo:
         quantity >= minUnits
-          ? `Tarifa mayorista activa (${minUnits}+ uds.)`
-          : `Precio comerciante (mín. sugerido ${minUnits} uds.)`,
+          ? `Tarifa mayorista (${minUnits}+ uds.)`
+          : `Precio comerciante (mín. ${minUnits} uds.)`,
     };
   }
 
   if (comboOffer && quantity >= comboOffer.units) {
     const fullCombos = Math.floor(quantity / comboOffer.units);
     const remainder = quantity % comboOffer.units;
-    const subtotal =
-      fullCombos * comboOffer.comboPrice + remainder * retailPrice;
-    const regular = quantity * retailPrice;
     return {
       activeUnitPrice: retailPrice,
-      subtotal,
-      savings: Math.max(0, regular - subtotal),
+      subtotal: fullCombos * comboOffer.comboPrice + remainder * retailPrice,
       appliedPromo: `${fullCombos} ${fullCombos === 1 ? 'combo' : 'combos'} de ${comboOffer.units} uds.`,
     };
   }
@@ -112,7 +100,6 @@ function calculateLinePricing(
   return {
     activeUnitPrice: retailPrice,
     subtotal: quantity * retailPrice,
-    savings: 0,
     appliedPromo: null,
   };
 }
@@ -138,14 +125,14 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
   const generatedBoxRef = useRef<HTMLDivElement>(null);
 
   const handleSelectPricingMode = (mode: PricingMode) => {
-    if (mode === pricingMode) return;
-    setPricingMode(mode);
-    setGeneratedUrl(null);
+    if (mode !== pricingMode) {
+      setPricingMode(mode);
+      setGeneratedUrl(null);
+    }
   };
 
   const availableCategories = useMemo(() => {
-    const unique = Array.from(new Set(products.map((p) => p.category)));
-    return unique.map((slug) => ({
+    return Array.from(new Set(products.map((p) => p.category))).map((slug) => ({
       slug,
       label: CATEGORY_LABELS[slug] ?? slug,
     }));
@@ -213,15 +200,10 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
       .map((item) => {
         const product = products.find((p) => p.id === item.productId);
         if (!product) return null;
-        const pricing = calculateLinePricing(
-          product,
-          item.quantity,
-          pricingMode
-        );
         return {
           product,
           quantity: item.quantity,
-          ...pricing,
+          ...calculateLinePricing(product, item.quantity, pricingMode),
         };
       })
       .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
@@ -239,16 +221,14 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
 
   const handleGenerateCatalog = () => {
     if (enrichedSelection.length === 0) return;
-
     const code = generateUniqueCode();
-    const serializedSelection = enrichedSelection
+    const serialized = enrichedSelection
       .map((entry) => `${entry.product.id}.${entry.quantity}`)
       .join('-');
-
-    const url = `${BUSINESS_CONFIG.domain}/catalogo/${code}?m=${pricingMode}&s=${serializedSelection}`;
-    setGeneratedUrl(url);
+    setGeneratedUrl(
+      `${BUSINESS_CONFIG.domain}/catalogo/${code}?m=${pricingMode}&s=${serialized}`
+    );
     setCopied(false);
-
     setTimeout(() => {
       generatedBoxRef.current?.scrollIntoView({
         behavior: 'smooth',
@@ -274,9 +254,7 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
       pricingMode === 'comerciante'
         ? '¡Hola! Te comparto mi catálogo con precios para comerciantes de FT Market EC. Aquí puedes revisar los productos disponibles y sus precios mayoristas:'
         : '¡Hola! Te comparto mi catálogo de productos de FT Market EC. Aquí puedes revisar los productos disponibles y sus precios:';
-
-    const message = [intro, generatedUrl].join('\n');
-    return `https://wa.me/?text=${encodeURIComponent(message)}`;
+    return `https://wa.me/?text=${encodeURIComponent(`${intro}\n${generatedUrl}`)}`;
   }, [generatedUrl, pricingMode]);
 
   const relativePreviewPath = generatedUrl
@@ -285,7 +263,6 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
 
   return (
     <div ref={catalogTopRef} className="space-y-8">
-      {/* Paso 1: Selector de modalidad de precios (Minorista vs. Comerciante) */}
       <div className="bg-white border border-slate-200 rounded-sm p-4 sm:p-5 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <span className="text-xs font-bold uppercase tracking-wider text-[#08264D]">
@@ -369,7 +346,6 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
         </div>
       </div>
 
-      {/* Buscador y filtros por categoría */}
       <div className="bg-white border border-slate-200 rounded-sm p-4 sm:p-5 space-y-4">
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -412,14 +388,13 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
         </div>
       </div>
 
-      {/* Layout principal: Catálogo a la izquierda + Mi catálogo personalizado a la derecha */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-7 xl:col-span-8 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="font-heading text-lg sm:text-xl font-extrabold text-[#08264D]">
               Productos disponibles ({filteredProducts.length})
             </h2>
-            {selectedCategory !== 'all' || searchQuery ? (
+            {(selectedCategory !== 'all' || searchQuery) && (
               <button
                 type="button"
                 onClick={() => {
@@ -430,7 +405,7 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
               >
                 Limpiar filtros
               </button>
-            ) : null}
+            )}
           </div>
 
           {filteredProducts.length === 0 ? (
@@ -449,7 +424,6 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
                 const { retailPrice, comboOffer, promoHighlight } =
                   product.commercial;
                 const wholesale = getWholesaleInfo(product);
-
                 const displayedPrice =
                   pricingMode === 'comerciante'
                     ? wholesale.unitPrice
@@ -563,7 +537,6 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
           )}
         </div>
 
-        {/* Sección: Mi catálogo personalizado */}
         <aside className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-24 space-y-5">
           <div className="bg-white border border-slate-200 rounded-sm overflow-hidden">
             <div className="bg-[#08264D] text-white px-5 py-4 flex items-center justify-between gap-3">
@@ -717,6 +690,109 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
                       <span className="text-xs font-bold uppercase tracking-wider text-[#08264D]">
                         Total estimado:
                       </span>
-                      <span className="font-heading
+                      <span className="font-heading text-xl font-extrabold text-[#104F91]">
+                        ${estimatedTotal.toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
 
-                      
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={handleGenerateCatalog}
+                      className="w-full inline-flex items-center justify-center gap-2 bg-[#FF9417] hover:bg-[#E57F06] text-white font-bold text-sm py-3 px-4 rounded-sm transition-colors"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      <span>Generar mi catálogo</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        catalogTopRef.current?.scrollIntoView({
+                          behavior: 'smooth',
+                        })
+                      }
+                      className="w-full inline-flex items-center justify-center gap-1.5 bg-white hover:bg-[#F7F9FC] text-[#08264D] border border-slate-300 font-semibold text-xs py-2.5 px-4 rounded-sm transition-colors"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                      <span>Seguir agregando productos</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
+          {generatedUrl && (
+            <div
+              ref={generatedBoxRef}
+              className="bg-white border-2 border-[#104F91] rounded-sm p-5 space-y-4 shadow-[0_8px_24px_rgba(8,38,77,0.08)]"
+            >
+              <div className="space-y-1">
+                <span className="inline-block text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-sm">
+                  Enlace único · Lista{' '}
+                  {pricingMode === 'comerciante' ? 'Comerciante' : 'Minorista'}
+                </span>
+                <h3 className="font-heading text-base font-extrabold text-[#08264D]">
+                  Tu catálogo digital está listo
+                </h3>
+                <p className="text-xs text-slate-600">
+                  Compártelo por WhatsApp o copia el enlace para abrirlo desde cualquier dispositivo.
+                </p>
+              </div>
+
+              <div className="bg-[#F7F9FC] border border-slate-200 rounded-sm p-2.5">
+                <p className="font-mono text-xs text-[#08264D] break-all select-all">
+                  {generatedUrl}
+                </p>
+              </div>
+
+              <div className="space-y-2.5">
+                <a
+                  href={whatsappShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full inline-flex items-center justify-center gap-2 bg-[#FF9417] hover:bg-[#E57F06] text-white font-bold text-xs sm:text-sm py-3 px-4 rounded-sm transition-colors"
+                >
+                  <MessageSquare className="w-4 h-4 shrink-0" />
+                  <span>Compartir mi catálogo por WhatsApp</span>
+                </a>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyLink}
+                    className="inline-flex items-center justify-center gap-1.5 bg-[#08264D] hover:bg-[#104F91] text-white font-bold text-xs py-2.5 px-3 rounded-sm transition-colors"
+                  >
+                    {copied ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-[#FF9417]" />
+                        <span>Enlace copiado</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copiar enlace</span>
+                      </>
+                    )}
+                  </button>
+
+                  <Link
+                    href={relativePreviewPath}
+                    target="_blank"
+                    className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-[#F7F9FC] text-[#08264D] border border-slate-300 font-bold text-xs py-2.5 px-3 rounded-sm transition-colors"
+                  >
+                    <span>Ver catálogo</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
