@@ -4,13 +4,13 @@ import { getPublishedProducts } from '@/lib/services/catalogService';
 import { CustomCatalogClient } from '@/components/custom-catalog/CustomCatalogClient';
 
 export const metadata: Metadata = {
-  title: 'Catálogo Digital Personalizado | FT Market EC',
+  title: 'Catálogo Personalizado | FT Market EC',
   description:
-    'Explora los productos disponibles y realiza tu pedido directamente por WhatsApp.',
+    'Revisa los productos seleccionados de FT Market EC, precios actualizados y promociones vigentes.',
 };
 
 export function generateStaticParams() {
-  return [{ slug: 'tienda-erick' }];
+  return [{ slug: 'ftm001' }];
 }
 
 export default function CustomCatalogPage() {
@@ -21,7 +21,7 @@ export default function CustomCatalogPage() {
       <Suspense
         fallback={
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-sm text-slate-500">
-            Cargando catálogo digital...
+            Cargando catálogo seleccionado...
           </div>
         }
       >
