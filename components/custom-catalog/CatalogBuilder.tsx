@@ -16,6 +16,8 @@ import {
   ShoppingBag,
   Tag,
   ArrowUp,
+  Store,
+  User,
 } from 'lucide-react';
 import { PublicProduct, ProductCategorySlug } from '@/types/product';
 import { BUSINESS_CONFIG } from '@/config/business';
@@ -29,6 +31,8 @@ interface SelectedCatalogItem {
   quantity: number;
 }
 
+type PricingMode = 'minorista' | 'comerciante';
+
 const CATEGORY_LABELS: Record<ProductCategorySlug, string> = {
   'deportes-recreacion': 'Deportes y Recreación',
   'belleza-accesorios': 'Accesorios y Automotriz',
@@ -37,8 +41,59 @@ const CATEGORY_LABELS: Record<ProductCategorySlug, string> = {
   'hogar-limpieza': 'Hogar y Limpieza',
 };
 
-function calculateLinePricing(product: PublicProduct, quantity: number) {
+function getWholesaleInfo(product: PublicProduct): {
+  unitPrice: number;
+  minUnits: number;
+} {
+  const c = product.commercial as typeof product.commercial & {
+    wholesalePrice?: number;
+    wholesaleUnitPrice?: number;
+    wholesaleMinUnits?: number;
+    minWholesaleUnits?: number;
+    wholesale?: {
+      unitPrice?: number;
+      price?: number;
+      minUnits?: number;
+    };
+  };
+
+  const unitPrice =
+    c.wholesalePrice ??
+    c.wholesaleUnitPrice ??
+    c.wholesale?.unitPrice ??
+    c.wholesale?.price ??
+    c.retailPrice;
+
+  const minUnits =
+    c.wholesaleMinUnits ??
+    c.minWholesaleUnits ??
+    c.wholesale?.minUnits ??
+    12;
+
+  return { unitPrice, minUnits };
+}
+
+function calculateLinePricing(
+  product: PublicProduct,
+  quantity: number,
+  mode: PricingMode
+) {
   const { retailPrice, comboOffer } = product.commercial;
+
+  if (mode === 'comerciante') {
+    const { unitPrice, minUnits } = getWholesaleInfo(product);
+    const subtotal = quantity * unitPrice;
+    const regular = quantity * retailPrice;
+    return {
+      activeUnitPrice: unitPrice,
+      subtotal,
+      savings: Math.max(0, regular - subtotal),
+      appliedPromo:
+        quantity >= minUnits
+          ? `Tarifa mayorista activa (${minUnits}+ uds.)`
+          : `Precio comerciante (mín. sugerido ${minUnits} uds.)`,
+    };
+  }
 
   if (comboOffer && quantity >= comboOffer.units) {
     const fullCombos = Math.floor(quantity / comboOffer.units);
@@ -47,6 +102,7 @@ function calculateLinePricing(product: PublicProduct, quantity: number) {
       fullCombos * comboOffer.comboPrice + remainder * retailPrice;
     const regular = quantity * retailPrice;
     return {
+      activeUnitPrice: retailPrice,
       subtotal,
       savings: Math.max(0, regular - subtotal),
       appliedPromo: `${fullCombos} ${fullCombos === 1 ? 'combo' : 'combos'} de ${comboOffer.units} uds.`,
@@ -54,6 +110,7 @@ function calculateLinePricing(product: PublicProduct, quantity: number) {
   }
 
   return {
+    activeUnitPrice: retailPrice,
     subtotal: quantity * retailPrice,
     savings: 0,
     appliedPromo: null,
@@ -70,6 +127,7 @@ function generateUniqueCode(): string {
 }
 
 export function CatalogBuilder({ products }: CatalogBuilderProps) {
+  const [pricingMode, setPricingMode] = useState<PricingMode>('minorista');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedItems, setSelectedItems] = useState<SelectedCatalogItem[]>([]);
@@ -78,6 +136,12 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
 
   const catalogTopRef = useRef<HTMLDivElement>(null);
   const generatedBoxRef = useRef<HTMLDivElement>(null);
+
+  const handleSelectPricingMode = (mode: PricingMode) => {
+    if (mode === pricingMode) return;
+    setPricingMode(mode);
+    setGeneratedUrl(null);
+  };
 
   const availableCategories = useMemo(() => {
     const unique = Array.from(new Set(products.map((p) => p.category)));
@@ -149,7 +213,11 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
       .map((item) => {
         const product = products.find((p) => p.id === item.productId);
         if (!product) return null;
-        const pricing = calculateLinePricing(product, item.quantity);
+        const pricing = calculateLinePricing(
+          product,
+          item.quantity,
+          pricingMode
+        );
         return {
           product,
           quantity: item.quantity,
@@ -157,7 +225,7 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
         };
       })
       .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
-  }, [selectedItems, products]);
+  }, [selectedItems, products, pricingMode]);
 
   const totalProductsCount = enrichedSelection.length;
   const totalUnitsCount = enrichedSelection.reduce(
@@ -177,7 +245,7 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
       .map((entry) => `${entry.product.id}.${entry.quantity}`)
       .join('-');
 
-    const url = `${BUSINESS_CONFIG.domain}/catalogo/${code}?s=${serializedSelection}`;
+    const url = `${BUSINESS_CONFIG.domain}/catalogo/${code}?m=${pricingMode}&s=${serializedSelection}`;
     setGeneratedUrl(url);
     setCopied(false);
 
@@ -202,19 +270,106 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
 
   const whatsappShareUrl = useMemo(() => {
     if (!generatedUrl) return '#';
-    const message = [
-      '¡Hola! Te comparto mi catálogo de productos de FT Market EC. Aquí puedes revisar los productos disponibles y sus precios:',
-      generatedUrl,
-    ].join('\n');
+    const intro =
+      pricingMode === 'comerciante'
+        ? '¡Hola! Te comparto mi catálogo con precios para comerciantes de FT Market EC. Aquí puedes revisar los productos disponibles y sus precios mayoristas:'
+        : '¡Hola! Te comparto mi catálogo de productos de FT Market EC. Aquí puedes revisar los productos disponibles y sus precios:';
+
+    const message = [intro, generatedUrl].join('\n');
     return `https://wa.me/?text=${encodeURIComponent(message)}`;
-  }, [generatedUrl]);
+  }, [generatedUrl, pricingMode]);
 
   const relativePreviewPath = generatedUrl
     ? generatedUrl.replace(BUSINESS_CONFIG.domain, '')
     : '#';
 
   return (
-    <div ref={catalogTopRef} className="space-y-10">
+    <div ref={catalogTopRef} className="space-y-8">
+      {/* Paso 1: Selector de modalidad de precios (Minorista vs. Comerciante) */}
+      <div className="bg-white border border-slate-200 rounded-sm p-4 sm:p-5 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+          <span className="text-xs font-bold uppercase tracking-wider text-[#08264D]">
+            1. Elige la lista de precios para tu catálogo
+          </span>
+          <span className="text-xs text-slate-500">
+            Los precios y el enlace generado se adaptarán automáticamente
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => handleSelectPricingMode('minorista')}
+            className={`text-left p-3.5 sm:p-4 rounded-sm border-2 transition-all flex items-start gap-3 ${
+              pricingMode === 'minorista'
+                ? 'border-[#104F91] bg-[#104F91]/5'
+                : 'border-slate-200 bg-[#F7F9FC] hover:border-slate-300'
+            }`}
+          >
+            <div
+              className={`p-2 rounded-sm shrink-0 ${
+                pricingMode === 'minorista'
+                  ? 'bg-[#104F91] text-white'
+                  : 'bg-white text-[#08264D] border border-slate-200'
+              }`}
+            >
+              <User className="w-4 h-4" />
+            </div>
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2">
+                <span className="font-heading text-sm font-extrabold text-[#08264D]">
+                  Precios Minoristas
+                </span>
+                {pricingMode === 'minorista' && (
+                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-[#104F91] text-white rounded-sm">
+                    Activo
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Venta al detalle por unidad y promociones en combos para cliente final.
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectPricingMode('comerciante')}
+            className={`text-left p-3.5 sm:p-4 rounded-sm border-2 transition-all flex items-start gap-3 ${
+              pricingMode === 'comerciante'
+                ? 'border-[#FF9417] bg-[#FF9417]/5'
+                : 'border-slate-200 bg-[#F7F9FC] hover:border-slate-300'
+            }`}
+          >
+            <div
+              className={`p-2 rounded-sm shrink-0 ${
+                pricingMode === 'comerciante'
+                  ? 'bg-[#FF9417] text-white'
+                  : 'bg-white text-[#08264D] border border-slate-200'
+              }`}
+            >
+              <Store className="w-4 h-4" />
+            </div>
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2">
+                <span className="font-heading text-sm font-extrabold text-[#08264D]">
+                  Precios Comerciantes
+                </span>
+                {pricingMode === 'comerciante' && (
+                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-[#FF9417] text-white rounded-sm">
+                    Activo
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Tarifas mayoristas por unidad para revendedores, tiendas y compras al por mayor.
+              </p>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      {/* Buscador y filtros por categoría */}
       <div className="bg-white border border-slate-200 rounded-sm p-4 sm:p-5 space-y-4">
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -257,6 +412,7 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
         </div>
       </div>
 
+      {/* Layout principal: Catálogo a la izquierda + Mi catálogo personalizado a la derecha */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-7 xl:col-span-8 space-y-4">
           <div className="flex items-center justify-between">
@@ -292,6 +448,12 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
                 const qtyInCatalog = selectedMap.get(product.id) ?? 0;
                 const { retailPrice, comboOffer, promoHighlight } =
                   product.commercial;
+                const wholesale = getWholesaleInfo(product);
+
+                const displayedPrice =
+                  pricingMode === 'comerciante'
+                    ? wholesale.unitPrice
+                    : retailPrice;
 
                 return (
                   <article
@@ -312,11 +474,15 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
                           className="object-contain p-3"
                         />
 
-                        {promoHighlight && (
+                        {pricingMode === 'comerciante' ? (
+                          <span className="absolute top-2 left-2 bg-[#104F91] text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-sm">
+                            Mayorista · {wholesale.minUnits}+ uds.
+                          </span>
+                        ) : promoHighlight ? (
                           <span className="absolute top-2 left-2 max-w-[calc(100%-1rem)] truncate bg-[#FF9417] text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-sm">
                             {promoHighlight}
                           </span>
-                        )}
+                        ) : null}
 
                         {qtyInCatalog > 0 && (
                           <span className="absolute top-2 right-2 bg-[#08264D] text-white text-[10px] font-bold px-2 py-0.5 rounded-sm">
@@ -342,14 +508,25 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
                       <div className="bg-[#F7F9FC] border border-slate-200/80 rounded-sm p-2.5 space-y-1">
                         <div className="flex items-baseline justify-between">
                           <span className="text-[11px] text-slate-500">
-                            Precio minorista
+                            {pricingMode === 'comerciante'
+                              ? 'Precio comerciante'
+                              : 'Precio minorista'}
                           </span>
                           <span className="font-heading text-base font-extrabold text-[#08264D]">
-                            ${retailPrice.toFixed(2)}
+                            ${displayedPrice.toFixed(2)}
                           </span>
                         </div>
 
-                        {comboOffer && (
+                        {pricingMode === 'comerciante' ? (
+                          <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200/80">
+                            <span className="text-slate-500">
+                              Ref. minorista: ${retailPrice.toFixed(2)}
+                            </span>
+                            <span className="font-bold text-emerald-700">
+                              Mín. {wholesale.minUnits} uds.
+                            </span>
+                          </div>
+                        ) : comboOffer ? (
                           <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200/80">
                             <span className="inline-flex items-center gap-1 text-slate-600">
                               <Tag className="w-3 h-3 text-[#FF9417]" />
@@ -359,7 +536,7 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
                               ${comboOffer.comboPrice.toFixed(2)}
                             </span>
                           </div>
-                        )}
+                        ) : null}
                       </div>
 
                       <button
@@ -386,16 +563,28 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
           )}
         </div>
 
+        {/* Sección: Mi catálogo personalizado */}
         <aside className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-24 space-y-5">
           <div className="bg-white border border-slate-200 rounded-sm overflow-hidden">
             <div className="bg-[#08264D] text-white px-5 py-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <ShoppingBag className="w-4 h-4 text-[#FF9417]" />
-                <h2 className="font-heading text-base font-extrabold">
-                  Mi catálogo personalizado
-                </h2>
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <ShoppingBag className="w-4 h-4 text-[#FF9417]" />
+                  <h2 className="font-heading text-base font-extrabold">
+                    Mi catálogo personalizado
+                  </h2>
+                </div>
+                <span className="block text-[11px] text-slate-300">
+                  Lista:{' '}
+                  <strong className="text-white">
+                    {pricingMode === 'comerciante'
+                      ? 'Precios Comerciantes'
+                      : 'Precios Minoristas'}
+                  </strong>
+                </span>
               </div>
-              <span className="bg-[#FF9417] text-white text-xs font-extrabold px-2.5 py-0.5 rounded-sm">
+
+              <span className="bg-[#FF9417] text-white text-xs font-extrabold px-2.5 py-0.5 rounded-sm shrink-0">
                 {totalProductsCount}{' '}
                 {totalProductsCount === 1 ? 'producto' : 'productos'}
               </span>
@@ -415,7 +604,13 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
                 <>
                   <div className="divide-y divide-slate-100 max-h-[420px] overflow-y-auto pr-1">
                     {enrichedSelection.map(
-                      ({ product, quantity, subtotal, appliedPromo }) => (
+                      ({
+                        product,
+                        quantity,
+                        activeUnitPrice,
+                        subtotal,
+                        appliedPromo,
+                      }) => (
                         <div
                           key={product.id}
                           className="py-3 first:pt-0 last:pb-0 flex items-start gap-3"
@@ -447,8 +642,10 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
 
                             <div className="flex items-center justify-between text-[11px] text-slate-500">
                               <span>
-                                Unitario: $
-                                {product.commercial.retailPrice.toFixed(2)}
+                                {pricingMode === 'comerciante'
+                                  ? 'Mayorista'
+                                  : 'Unitario'}
+                                : ${activeUnitPrice.toFixed(2)}
                               </span>
                               <span className="font-heading font-extrabold text-[#08264D] text-xs">
                                 ${subtotal.toFixed(2)}
@@ -457,7 +654,7 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
 
                             {appliedPromo && (
                               <span className="inline-block text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-sm">
-                                Promo aplicada: {appliedPromo}
+                                {appliedPromo}
                               </span>
                             )}
 
@@ -502,6 +699,14 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
 
                   <div className="bg-[#F7F9FC] border border-slate-200 rounded-sm p-3.5 space-y-2">
                     <div className="flex items-center justify-between text-xs text-slate-600">
+                      <span>Modalidad seleccionada:</span>
+                      <span className="font-bold text-[#08264D]">
+                        {pricingMode === 'comerciante'
+                          ? 'Comerciante (Mayorista)'
+                          : 'Minorista'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-slate-600">
                       <span>Artículos seleccionados:</span>
                       <span className="font-semibold text-[#08264D]">
                         {totalProductsCount} ({totalUnitsCount}{' '}
@@ -512,108 +717,6 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
                       <span className="text-xs font-bold uppercase tracking-wider text-[#08264D]">
                         Total estimado:
                       </span>
-                      <span className="font-heading text-xl font-extrabold text-[#104F91]">
-                        ${estimatedTotal.toFixed(2)}
-                      </span>
-                    </div>
-                  </div>
+                      <span className="font-heading
 
-                  <div className="space-y-2.5">
-                    <button
-                      type="button"
-                      onClick={handleGenerateCatalog}
-                      className="w-full inline-flex items-center justify-center gap-2 bg-[#FF9417] hover:bg-[#E57F06] text-white font-bold text-sm py-3 px-4 rounded-sm transition-colors"
-                    >
-                      <Sparkles className="w-4 h-4" />
-                      <span>Generar mi catálogo</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        catalogTopRef.current?.scrollIntoView({
-                          behavior: 'smooth',
-                        })
-                      }
-                      className="w-full inline-flex items-center justify-center gap-1.5 bg-white hover:bg-[#F7F9FC] text-[#08264D] border border-slate-300 font-semibold text-xs py-2.5 px-4 rounded-sm transition-colors"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                      <span>Seguir agregando productos</span>
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-
-          {generatedUrl && (
-            <div
-              ref={generatedBoxRef}
-              className="bg-white border-2 border-[#104F91] rounded-sm p-5 space-y-4 shadow-[0_8px_24px_rgba(8,38,77,0.08)]"
-            >
-              <div className="space-y-1">
-                <span className="inline-block text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-sm">
-                  Enlace único generado
-                </span>
-                <h3 className="font-heading text-base font-extrabold text-[#08264D]">
-                  Tu catálogo digital está listo
-                </h3>
-                <p className="text-xs text-slate-600">
-                  Compártelo por WhatsApp o copia el enlace para abrirlo desde cualquier dispositivo.
-                </p>
-              </div>
-
-              <div className="bg-[#F7F9FC] border border-slate-200 rounded-sm p-2.5">
-                <p className="font-mono text-xs text-[#08264D] break-all select-all">
-                  {generatedUrl}
-                </p>
-              </div>
-
-              <div className="space-y-2.5">
-                <a
-                  href={whatsappShareUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 bg-[#FF9417] hover:bg-[#E57F06] text-white font-bold text-xs sm:text-sm py-3 px-4 rounded-sm transition-colors"
-                >
-                  <MessageSquare className="w-4 h-4 shrink-0" />
-                  <span>Compartir mi catálogo por WhatsApp</span>
-                </a>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={handleCopyLink}
-                    className="inline-flex items-center justify-center gap-1.5 bg-[#08264D] hover:bg-[#104F91] text-white font-bold text-xs py-2.5 px-3 rounded-sm transition-colors"
-                  >
-                    {copied ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-[#FF9417]" />
-                        <span>Enlace copiado</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Copiar enlace</span>
-                      </>
-                    )}
-                  </button>
-
-                  <Link
-                    href={relativePreviewPath}
-                    target="_blank"
-                    className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-[#F7F9FC] text-[#08264D] border border-slate-300 font-bold text-xs py-2.5 px-3 rounded-sm transition-colors"
-                  >
-                    <span>Ver catálogo</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              </div>
-            </div>
-          )}
-        </aside>
-      </div>
-    </div>
-  );
-}
-
+                      
