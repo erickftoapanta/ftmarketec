@@ -1,6 +1,6 @@
 import { BUSINESS_CONFIG } from '@/config/business';
 
-function buildWhatsAppUrl(message: string): string {
+export function buildWhatsAppUrl(message: string): string {
   const encoded = encodeURIComponent(message);
   return `https://wa.me/${BUSINESS_CONFIG.whatsappNumber}?text=${encoded}`;
 }
@@ -58,4 +58,3 @@ export function buildProductOrderUrl(params: {
 
   return buildWhatsAppUrl(lines.join('\n'));
 }
-
