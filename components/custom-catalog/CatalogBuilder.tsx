@@ -31,7 +31,7 @@ interface SelectedCatalogItem {
   quantity: number;
 }
 
-type PricingMode = 'minorista' | 'comerciante';
+type PricingMode = 'minorista' | 'mayorista';
 
 const CATEGORY_LABELS: Record<ProductCategorySlug, string> = {
   'deportes-recreacion': 'Deportes y Recreación',
@@ -75,15 +75,15 @@ function calculateLinePricing(
 ) {
   const { retailPrice, comboOffer } = product.commercial;
 
-  if (mode === 'comerciante') {
+  if (mode === 'mayorista') {
     const { unitPrice, minUnits } = getWholesaleInfo(product);
     return {
       activeUnitPrice: unitPrice,
       subtotal: quantity * unitPrice,
       appliedPromo:
         quantity >= minUnits
-          ? `Tarifa mayorista (${minUnits}+ uds.)`
-          : `Precio comerciante (mín. ${minUnits} uds.)`,
+          ? `Tarifa mayorista activa (${minUnits}+ uds.)`
+          : `Precio mayorista (mín. ${minUnits} uds.)`,
     };
   }
 
@@ -251,9 +251,9 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
   const whatsappShareUrl = useMemo(() => {
     if (!generatedUrl) return '#';
     const intro =
-      pricingMode === 'comerciante'
-        ? '¡Hola! Te comparto mi catálogo con precios para comerciantes de FT Market EC. Aquí puedes revisar los productos disponibles y sus precios mayoristas:'
-        : '¡Hola! Te comparto mi catálogo de productos de FT Market EC. Aquí puedes revisar los productos disponibles y sus precios:';
+      pricingMode === 'mayorista'
+        ? '¡Hola! Te comparto mi catálogo mayorista de FT Market EC. Aquí puedes revisar los productos disponibles y sus precios al por mayor:'
+        : '¡Hola! Te comparto mi catálogo minorista de FT Market EC. Aquí puedes revisar los productos disponibles y sus precios:';
     return `https://wa.me/?text=${encodeURIComponent(`${intro}\n${generatedUrl}`)}`;
   }, [generatedUrl, pricingMode]);
 
@@ -311,16 +311,16 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
 
           <button
             type="button"
-            onClick={() => handleSelectPricingMode('comerciante')}
+            onClick={() => handleSelectPricingMode('mayorista')}
             className={`text-left p-3.5 sm:p-4 rounded-sm border-2 transition-all flex items-start gap-3 ${
-              pricingMode === 'comerciante'
+              pricingMode === 'mayorista'
                 ? 'border-[#FF9417] bg-[#FF9417]/5'
                 : 'border-slate-200 bg-[#F7F9FC] hover:border-slate-300'
             }`}
           >
             <div
               className={`p-2 rounded-sm shrink-0 ${
-                pricingMode === 'comerciante'
+                pricingMode === 'mayorista'
                   ? 'bg-[#FF9417] text-white'
                   : 'bg-white text-[#08264D] border border-slate-200'
               }`}
@@ -330,16 +330,16 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">
                 <span className="font-heading text-sm font-extrabold text-[#08264D]">
-                  Precios Comerciantes
+                  Precios Mayoristas
                 </span>
-                {pricingMode === 'comerciante' && (
+                {pricingMode === 'mayorista' && (
                   <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-[#FF9417] text-white rounded-sm">
                     Activo
                   </span>
                 )}
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Tarifas mayoristas por unidad para revendedores, tiendas y compras al por mayor.
+                Tarifas al por mayor por unidad para distribuidores, tiendas y pedidos por volumen.
               </p>
             </div>
           </button>
@@ -425,7 +425,7 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
                   product.commercial;
                 const wholesale = getWholesaleInfo(product);
                 const displayedPrice =
-                  pricingMode === 'comerciante'
+                  pricingMode === 'mayorista'
                     ? wholesale.unitPrice
                     : retailPrice;
 
@@ -448,7 +448,7 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
                           className="object-contain p-3"
                         />
 
-                        {pricingMode === 'comerciante' ? (
+                        {pricingMode === 'mayorista' ? (
                           <span className="absolute top-2 left-2 bg-[#104F91] text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-sm">
                             Mayorista · {wholesale.minUnits}+ uds.
                           </span>
@@ -482,8 +482,8 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
                       <div className="bg-[#F7F9FC] border border-slate-200/80 rounded-sm p-2.5 space-y-1">
                         <div className="flex items-baseline justify-between">
                           <span className="text-[11px] text-slate-500">
-                            {pricingMode === 'comerciante'
-                              ? 'Precio comerciante'
+                            {pricingMode === 'mayorista'
+                              ? 'Precio mayorista'
                               : 'Precio minorista'}
                           </span>
                           <span className="font-heading text-base font-extrabold text-[#08264D]">
@@ -491,7 +491,7 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
                           </span>
                         </div>
 
-                        {pricingMode === 'comerciante' ? (
+                        {pricingMode === 'mayorista' ? (
                           <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200/80">
                             <span className="text-slate-500">
                               Ref. minorista: ${retailPrice.toFixed(2)}
@@ -550,8 +550,8 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
                 <span className="block text-[11px] text-slate-300">
                   Lista:{' '}
                   <strong className="text-white">
-                    {pricingMode === 'comerciante'
-                      ? 'Precios Comerciantes'
+                    {pricingMode === 'mayorista'
+                      ? 'Precios Mayoristas'
                       : 'Precios Minoristas'}
                   </strong>
                 </span>
@@ -615,9 +615,9 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
 
                             <div className="flex items-center justify-between text-[11px] text-slate-500">
                               <span>
-                                {pricingMode === 'comerciante'
+                                {pricingMode === 'mayorista'
                                   ? 'Mayorista'
-                                  : 'Unitario'}
+                                  : 'Minorista'}
                                 : ${activeUnitPrice.toFixed(2)}
                               </span>
                               <span className="font-heading font-extrabold text-[#08264D] text-xs">
@@ -674,9 +674,7 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
                     <div className="flex items-center justify-between text-xs text-slate-600">
                       <span>Modalidad seleccionada:</span>
                       <span className="font-bold text-[#08264D]">
-                        {pricingMode === 'comerciante'
-                          ? 'Comerciante (Mayorista)'
-                          : 'Minorista'}
+                        {pricingMode === 'mayorista' ? 'Mayorista' : 'Minorista'}
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-xs text-slate-600">
@@ -732,7 +730,7 @@ export function CatalogBuilder({ products }: CatalogBuilderProps) {
               <div className="space-y-1">
                 <span className="inline-block text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-sm">
                   Enlace único · Lista{' '}
-                  {pricingMode === 'comerciante' ? 'Comerciante' : 'Minorista'}
+                  {pricingMode === 'mayorista' ? 'Mayorista' : 'Minorista'}
                 </span>
                 <h3 className="font-heading text-base font-extrabold text-[#08264D]">
                   Tu catálogo digital está listo

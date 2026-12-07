@@ -17,7 +17,7 @@ interface CustomCatalogClientProps {
   allProducts: PublicProduct[];
 }
 
-type PricingMode = 'minorista' | 'comerciante';
+type PricingMode = 'minorista' | 'mayorista';
 
 function getWholesaleInfo(product: PublicProduct): {
   unitPrice: number;
@@ -28,27 +28,22 @@ function getWholesaleInfo(product: PublicProduct): {
     wholesaleUnitPrice?: number;
     wholesaleMinUnits?: number;
     minWholesaleUnits?: number;
-    wholesale?: {
-      unitPrice?: number;
-      price?: number;
-      minUnits?: number;
-    };
+    wholesale?: { unitPrice?: number; price?: number; minUnits?: number };
   };
 
-  const unitPrice =
-    c.wholesalePrice ??
-    c.wholesaleUnitPrice ??
-    c.wholesale?.unitPrice ??
-    c.wholesale?.price ??
-    c.retailPrice;
-
-  const minUnits =
-    c.wholesaleMinUnits ??
-    c.minWholesaleUnits ??
-    c.wholesale?.minUnits ??
-    12;
-
-  return { unitPrice, minUnits };
+  return {
+    unitPrice:
+      c.wholesalePrice ??
+      c.wholesaleUnitPrice ??
+      c.wholesale?.unitPrice ??
+      c.wholesale?.price ??
+      c.retailPrice,
+    minUnits:
+      c.wholesaleMinUnits ??
+      c.minWholesaleUnits ??
+      c.wholesale?.minUnits ??
+      12,
+  };
 }
 
 function calculateLineTotal(
@@ -58,7 +53,7 @@ function calculateLineTotal(
 ) {
   const { retailPrice, comboOffer } = product.commercial;
 
-  if (mode === 'comerciante') {
+  if (mode === 'mayorista') {
     const { unitPrice } = getWholesaleInfo(product);
     return {
       unitPrice,
@@ -86,8 +81,11 @@ export function CustomCatalogClient({ allProducts }: CustomCatalogClientProps) {
   const searchParams = useSearchParams();
 
   const slug = typeof params?.slug === 'string' ? params.slug : 'seleccion';
+  const rawMode = searchParams.get('m');
   const pricingMode: PricingMode =
-    searchParams.get('m') === 'comerciante' ? 'comerciante' : 'minorista';
+    rawMode === 'mayorista' || rawMode === 'comerciante'
+      ? 'mayorista'
+      : 'minorista';
   const rawSelection = searchParams.get('s');
 
   const selectedEntries = (() => {
@@ -150,9 +148,7 @@ export function CustomCatalogClient({ allProducts }: CustomCatalogClientProps) {
   );
 
   const modeLabel =
-    pricingMode === 'comerciante'
-      ? 'Precios Comerciantes (Mayorista)'
-      : 'Precios Minoristas';
+    pricingMode === 'mayorista' ? 'Precios Mayoristas' : 'Precios Minoristas';
 
   const fullListWhatsappUrl = (() => {
     const lines = [
@@ -180,14 +176,14 @@ export function CustomCatalogClient({ allProducts }: CustomCatalogClientProps) {
               </span>
             </div>
             <h1 className="font-heading text-2xl sm:text-4xl font-extrabold text-white">
-              {pricingMode === 'comerciante'
-                ? 'Catálogo de Precios para Comerciantes'
-                : 'Catálogo de Productos Seleccionados'}
+              {pricingMode === 'mayorista'
+                ? 'Catálogo Mayorista Seleccionado'
+                : 'Catálogo Minorista Seleccionado'}
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
-              {pricingMode === 'comerciante'
-                ? 'Tarifas mayoristas vigentes de FT Market EC para revendedores y compras al por mayor. Solicita tu pedido directamente por WhatsApp.'
-                : 'Precios actualizados y promociones vigentes de FT Market EC. Solicita cualquier artículo individual o el listado completo directamente por WhatsApp.'}
+              {pricingMode === 'mayorista'
+                ? 'Tarifas mayoristas vigentes de FT Market EC para pedidos al por mayor. Solicita tu orden directamente por WhatsApp.'
+                : 'Precios minoristas actualizados y promociones vigentes de FT Market EC. Solicita cualquier artículo o la lista completa por WhatsApp.'}
             </p>
           </div>
 
@@ -263,7 +259,7 @@ export function CustomCatalogClient({ allProducts }: CustomCatalogClientProps) {
                       className="object-contain p-4"
                     />
 
-                    {pricingMode === 'comerciante' ? (
+                    {pricingMode === 'mayorista' ? (
                       <span className="absolute top-2 left-2 bg-[#104F91] text-white text-[10px] font-bold uppercase px-2 py-0.5 rounded-sm">
                         Mayorista · {wholesale.minUnits}+ uds.
                       </span>
@@ -295,16 +291,16 @@ export function CustomCatalogClient({ allProducts }: CustomCatalogClientProps) {
                   <div className="bg-[#F7F9FC] border border-slate-200 rounded-sm p-3 space-y-1.5">
                     <div className="flex items-baseline justify-between text-xs">
                       <span className="text-slate-500">
-                        {pricingMode === 'comerciante'
-                          ? 'Precio comerciante'
-                          : 'Precio unitario'}
+                        {pricingMode === 'mayorista'
+                          ? 'Precio mayorista'
+                          : 'Precio minorista'}
                       </span>
                       <span className="font-bold text-[#08264D]">
                         ${unitPrice.toFixed(2)}
                       </span>
                     </div>
 
-                    {pricingMode === 'comerciante' ? (
+                    {pricingMode === 'mayorista' ? (
                       <div className="flex items-center justify-between text-[11px] text-slate-600">
                         <span>Ref. minorista: ${retailPrice.toFixed(2)}</span>
                         <span className="font-bold text-emerald-700">
