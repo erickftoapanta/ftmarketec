@@ -70,7 +70,7 @@ export function Navbar() {
           >
             <div className="relative w-10 h-10 sm:w-11 sm:h-11 bg-white border border-slate-200/80 rounded-sm overflow-hidden shrink-0">
               <Image
-                src="/logo.png"
+                src="/brand/logo-ft-market.png"
                 alt="FT Market EC"
                 fill
                 priority
@@ -143,7 +143,7 @@ export function Navbar() {
         </div>
       </div>
 
-      {/* Menú móvil desplegable compacto y elegante */}
+      {/* Menú móvil desplegable */}
       {mobileOpen && (
         <div className="lg:hidden border-t border-slate-200 bg-white shadow-lg">
           <nav
