@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import type { Metadata, Viewport } from 'next';
 import { Plus_Jakarta_Sans, Inter } from 'next/font/google';
 import './globals.css';
@@ -55,10 +56,16 @@ export default function RootLayout({
   return (
     <html lang="es" className={`${jakarta.variable} ${inter.variable}`}>
       <body className="min-h-screen flex flex-col bg-white text-[#08264D]">
-        <Navbar />
+        <Suspense
+          fallback={<div className="h-16 bg-white border-b border-slate-200" />}
+        >
+          <Navbar />
+        </Suspense>
         <main className="flex-1">{children}</main>
         <Footer />
-        <WhatsAppFloat />
+        <Suspense fallback={null}>
+          <WhatsAppFloat />
+        </Suspense>
       </body>
     </html>
   );
