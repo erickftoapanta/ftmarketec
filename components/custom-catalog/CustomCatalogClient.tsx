@@ -19,6 +19,12 @@ interface CustomCatalogClientProps {
   mixedCombos?: MixedComboItem[];
 }
 
+interface AppliedMixedComboDiscount {
+  combo: MixedComboItem;
+  count: number;
+  savings: number;
+}
+
 type PricingMode = 'minorista' | 'mayorista';
 
 function getWholesaleUnitPrice(product: PublicProduct, quantity: number) {
@@ -69,6 +75,98 @@ function calculateLineTotal(
     unitPrice: retailPrice,
     subtotal: quantity * retailPrice,
   };
+}
+
+function detectAutomaticMixedCombos(
+  productItems: Array<{
+    product: PublicProduct;
+    quantity: number;
+    subtotal: number;
+  }>,
+  mixedCombos: MixedComboItem[],
+  mode: PricingMode
+): {
+  appliedCombos: AppliedMixedComboDiscount[];
+  totalMixedSavings: number;
+  matchedSlugs: Set<string>;
+} {
+  const matchedSlugs = new Set<string>();
+  if (
+    mode !== 'minorista' ||
+    mixedCombos.length === 0 ||
+    productItems.length === 0
+  ) {
+    return { appliedCombos: [], totalMixedSavings: 0, matchedSlugs };
+  }
+
+  const remainingBySlug = new Map<string, number>();
+  const retailBySlug = new Map<string, number>();
+
+  productItems.forEach((entry) => {
+    remainingBySlug.set(
+      entry.product.slug,
+      (remainingBySlug.get(entry.product.slug) ?? 0) + entry.quantity
+    );
+    retailBySlug.set(
+      entry.product.slug,
+      entry.product.commercial.retailPrice
+    );
+  });
+
+  const normalizedCombos = mixedCombos
+    .map((combo) => {
+      const uniqueSlugs = Array.from(new Set(combo.productSlugs));
+      if (uniqueSlugs.length < 2) return null;
+
+      const pairRetailSum = uniqueSlugs.reduce(
+        (sum, slug) => sum + (retailBySlug.get(slug) ?? 0),
+        0
+      );
+      if (pairRetailSum <= 0) return null;
+
+      const unitsPerSlug = Math.max(
+        1,
+        Math.round(combo.regularPrice / pairRetailSum)
+      );
+
+      return { combo, uniqueSlugs, unitsPerSlug };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+    .sort((a, b) => b.unitsPerSlug - a.unitsPerSlug);
+
+  const appliedCombos: AppliedMixedComboDiscount[] = [];
+  let totalMixedSavings = 0;
+
+  for (const entry of normalizedCombos) {
+    const { combo, uniqueSlugs, unitsPerSlug } = entry;
+    let maxPossible = Infinity;
+
+    for (const slug of uniqueSlugs) {
+      const avail = remainingBySlug.get(slug) ?? 0;
+      const times = Math.floor(avail / unitsPerSlug);
+      if (times < maxPossible) {
+        maxPossible = times;
+      }
+    }
+
+    if (maxPossible > 0 && maxPossible !== Infinity) {
+      for (const slug of uniqueSlugs) {
+        const avail = remainingBySlug.get(slug) ?? 0;
+        remainingBySlug.set(slug, avail - maxPossible * unitsPerSlug);
+        matchedSlugs.add(slug);
+      }
+
+      const savings = maxPossible * combo.savings;
+      totalMixedSavings += savings;
+      appliedCombos.push({
+        combo,
+        count: maxPossible,
+        savings,
+      });
+    }
+  }
+
+  return { appliedCombos, totalMixedSavings, matchedSlugs };
 }
 
 export function CustomCatalogClient({
@@ -158,14 +256,37 @@ export function CustomCatalogClient({
     return { productItems, comboItems };
   })();
 
+  const autoMixedResult = detectAutomaticMixedCombos(
+    parsedSelection.productItems,
+    mixedCombos,
+    pricingMode
+  );
+
   const totalEntriesCount =
     parsedSelection.comboItems.length + parsedSelection.productItems.length;
   const totalUnits =
     parsedSelection.comboItems.reduce((sum, item) => sum + item.quantity, 0) +
     parsedSelection.productItems.reduce((sum, item) => sum + item.quantity, 0);
-  const grandTotal =
+
+  const productsSubtotalBeforeMixed = parsedSelection.productItems.reduce(
+    (sum, item) => {
+      if (
+        pricingMode === 'minorista' &&
+        autoMixedResult.matchedSlugs.has(item.product.slug)
+      ) {
+        return sum + item.quantity * item.product.commercial.retailPrice;
+      }
+      return sum + item.subtotal;
+    },
+    0
+  );
+
+  const grandTotal = Math.max(
+    0,
     parsedSelection.comboItems.reduce((sum, item) => sum + item.subtotal, 0) +
-    parsedSelection.productItems.reduce((sum, item) => sum + item.subtotal, 0);
+      productsSubtotalBeforeMixed -
+      autoMixedResult.totalMixedSavings
+  );
 
   const modeLabel =
     pricingMode === 'mayorista' ? 'Precios Mayoristas' : 'Precios Minoristas';
@@ -180,6 +301,10 @@ export function CustomCatalogClient({
       ...parsedSelection.productItems.map(
         (entry) =>
           `• ${entry.quantity}x ${entry.product.name} — $${entry.subtotal.toFixed(2)}`
+      ),
+      ...autoMixedResult.appliedCombos.map(
+        (applied) =>
+          `• Oferta aplicada: ${applied.count}x ${applied.combo.name} (-$${applied.savings.toFixed(2)})`
       ),
       `Total estimado: $${grandTotal.toFixed(2)}`,
     ];
@@ -246,13 +371,38 @@ export function CustomCatalogClient({
               <span className="text-[#104F91]">{modeLabel}</span>
             </span>
           </div>
-          <div className="font-heading font-extrabold text-[#104F91]">
-            Total estimado: ${grandTotal.toFixed(2)}
+          <div className="flex items-center gap-3">
+            {autoMixedResult.totalMixedSavings > 0 && (
+              <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-sm">
+                Ahorro por oferta combinada: -${autoMixedResult.totalMixedSavings.toFixed(2)}
+              </span>
+            )}
+            <span className="font-heading font-extrabold text-[#104F91]">
+              Total estimado: ${grandTotal.toFixed(2)}
+            </span>
           </div>
         </div>
       </section>
 
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
+        {autoMixedResult.appliedCombos.length > 0 && (
+          <div className="bg-emerald-50 border border-emerald-200 rounded-sm p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                Promoción Combinada Activa
+              </span>
+              <p className="text-xs sm:text-sm font-semibold text-emerald-950">
+                {autoMixedResult.appliedCombos
+                  .map((a) => `${a.count}x ${a.combo.name} (${a.combo.itemsSummary})`)
+                  .join(' · ')}
+              </p>
+            </div>
+            <span className="font-heading text-sm font-extrabold text-emerald-700">
+              Ahorras ${autoMixedResult.totalMixedSavings.toFixed(2)} en tu pedido
+            </span>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
           {/* Tarjetas de paquetes combinados */}
           {parsedSelection.comboItems.map(

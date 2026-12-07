@@ -42,6 +42,12 @@ interface SelectedComboItem {
   quantity: number;
 }
 
+interface AppliedMixedComboDiscount {
+  combo: MixedComboItem;
+  count: number;
+  savings: number;
+}
+
 type PricingMode = 'minorista' | 'mayorista';
 
 const CATEGORY_LABELS: Record<ProductCategorySlug, string> = {
@@ -119,6 +125,98 @@ function calculateLinePricing(
     subtotal: quantity * retailPrice,
     appliedPromo: null,
   };
+}
+
+function detectAutomaticMixedCombos(
+  enrichedProducts: Array<{
+    product: PublicProduct;
+    quantity: number;
+    subtotal: number;
+  }>,
+  mixedCombos: MixedComboItem[],
+  mode: PricingMode
+): {
+  appliedCombos: AppliedMixedComboDiscount[];
+  totalMixedSavings: number;
+  matchedSlugs: Set<string>;
+} {
+  const matchedSlugs = new Set<string>();
+  if (
+    mode !== 'minorista' ||
+    mixedCombos.length === 0 ||
+    enrichedProducts.length === 0
+  ) {
+    return { appliedCombos: [], totalMixedSavings: 0, matchedSlugs };
+  }
+
+  const remainingBySlug = new Map<string, number>();
+  const retailBySlug = new Map<string, number>();
+
+  enrichedProducts.forEach((entry) => {
+    remainingBySlug.set(
+      entry.product.slug,
+      (remainingBySlug.get(entry.product.slug) ?? 0) + entry.quantity
+    );
+    retailBySlug.set(
+      entry.product.slug,
+      entry.product.commercial.retailPrice
+    );
+  });
+
+  const normalizedCombos = mixedCombos
+    .map((combo) => {
+      const uniqueSlugs = Array.from(new Set(combo.productSlugs));
+      if (uniqueSlugs.length < 2) return null;
+
+      const pairRetailSum = uniqueSlugs.reduce(
+        (sum, slug) => sum + (retailBySlug.get(slug) ?? 0),
+        0
+      );
+      if (pairRetailSum <= 0) return null;
+
+      const unitsPerSlug = Math.max(
+        1,
+        Math.round(combo.regularPrice / pairRetailSum)
+      );
+
+      return { combo, uniqueSlugs, unitsPerSlug };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+    .sort((a, b) => b.unitsPerSlug - a.unitsPerSlug);
+
+  const appliedCombos: AppliedMixedComboDiscount[] = [];
+  let totalMixedSavings = 0;
+
+  for (const entry of normalizedCombos) {
+    const { combo, uniqueSlugs, unitsPerSlug } = entry;
+    let maxPossible = Infinity;
+
+    for (const slug of uniqueSlugs) {
+      const avail = remainingBySlug.get(slug) ?? 0;
+      const times = Math.floor(avail / unitsPerSlug);
+      if (times < maxPossible) {
+        maxPossible = times;
+      }
+    }
+
+    if (maxPossible > 0 && maxPossible !== Infinity) {
+      for (const slug of uniqueSlugs) {
+        const avail = remainingBySlug.get(slug) ?? 0;
+        remainingBySlug.set(slug, avail - maxPossible * unitsPerSlug);
+        matchedSlugs.add(slug);
+      }
+
+      const savings = maxPossible * combo.savings;
+      totalMixedSavings += savings;
+      appliedCombos.push({
+        combo,
+        count: maxPossible,
+        savings,
+      });
+    }
+  }
+
+  return { appliedCombos, totalMixedSavings, matchedSlugs };
 }
 
 function generateUniqueCode(): string {
@@ -316,13 +414,41 @@ export function CatalogBuilder({
       .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
   }, [selectedCombos, mixedCombos, products, pricingMode]);
 
+  const autoMixedResult = useMemo(() => {
+    return detectAutomaticMixedCombos(
+      enrichedProducts,
+      mixedCombos,
+      pricingMode
+    );
+  }, [enrichedProducts, mixedCombos, pricingMode]);
+
   const totalEntriesCount = enrichedProducts.length + enrichedCombos.length;
   const totalUnitsCount =
     enrichedProducts.reduce((acc, item) => acc + item.quantity, 0) +
     enrichedCombos.reduce((acc, item) => acc + item.quantity, 0);
-  const estimatedTotal =
-    enrichedProducts.reduce((acc, item) => acc + item.subtotal, 0) +
-    enrichedCombos.reduce((acc, item) => acc + item.subtotal, 0);
+
+  const productsSubtotalBeforeMixed = enrichedProducts.reduce((acc, item) => {
+    if (
+      pricingMode === 'minorista' &&
+      autoMixedResult.matchedSlugs.has(item.product.slug)
+    ) {
+      return acc + item.quantity * item.product.commercial.retailPrice;
+    }
+    return acc + item.subtotal;
+  }, 0);
+
+  const combosSubtotal = enrichedCombos.reduce(
+    (acc, item) => acc + item.subtotal,
+    0
+  );
+
+  const subtotalBeforeMixedDiscount =
+    productsSubtotalBeforeMixed + combosSubtotal;
+
+  const estimatedTotal = Math.max(
+    0,
+    subtotalBeforeMixedDiscount - autoMixedResult.totalMixedSavings
+  );
 
   const handleGenerateCatalog = () => {
     if (totalEntriesCount === 0) return;
@@ -970,92 +1096,126 @@ export function CatalogBuilder({
                         activeUnitPrice,
                         subtotal,
                         appliedPromo,
-                      }) => (
-                        <div
-                          key={product.id}
-                          className="py-3 first:pt-0 last:pb-0 flex items-start gap-3"
-                        >
-                          <div className="relative w-14 h-14 bg-[#F7F9FC] border border-slate-200 rounded-sm overflow-hidden shrink-0">
-                            <Image
-                              src={product.images.main}
-                              alt={product.name}
-                              fill
-                              sizes="56px"
-                              className="object-contain p-1"
-                            />
-                          </div>
+                      }) => {
+                        const isPartOfMixedCombo =
+                          pricingMode === 'minorista' &&
+                          autoMixedResult.matchedSlugs.has(product.slug);
 
-                          <div className="flex-1 min-w-0 space-y-1.5">
-                            <div className="flex items-start justify-between gap-2">
-                              <h3 className="font-heading text-xs font-bold text-[#08264D] line-clamp-2">
-                                {product.name}
-                              </h3>
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveProduct(product.id)}
-                                aria-label={`Eliminar ${product.name}`}
-                                className="text-slate-400 hover:text-red-600 p-0.5 transition-colors shrink-0"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                        return (
+                          <div
+                            key={product.id}
+                            className="py-3 first:pt-0 last:pb-0 flex items-start gap-3"
+                          >
+                            <div className="relative w-14 h-14 bg-[#F7F9FC] border border-slate-200 rounded-sm overflow-hidden shrink-0">
+                              <Image
+                                src={product.images.main}
+                                alt={product.name}
+                                fill
+                                sizes="56px"
+                                className="object-contain p-1"
+                              />
                             </div>
 
-                            <div className="flex items-center justify-between text-[11px] text-slate-500">
-                              <span>
-                                {pricingMode === 'mayorista'
-                                  ? 'Mayorista'
-                                  : 'Minorista'}
-                                : ${activeUnitPrice.toFixed(2)}
-                              </span>
-                              <span className="font-heading font-extrabold text-[#08264D] text-xs">
-                                ${subtotal.toFixed(2)}
-                              </span>
-                            </div>
-
-                            {appliedPromo && (
-                              <span className="inline-block text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-sm">
-                                {appliedPromo}
-                              </span>
-                            )}
-
-                            <div className="flex items-center justify-between pt-1">
-                              <div className="inline-flex items-center border border-slate-300 rounded-sm bg-[#F7F9FC]">
+                            <div className="flex-1 min-w-0 space-y-1.5">
+                              <div className="flex items-start justify-between gap-2">
+                                <h3 className="font-heading text-xs font-bold text-[#08264D] line-clamp-2">
+                                  {product.name}
+                                </h3>
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    handleUpdateProductQty(
-                                      product.id,
-                                      quantity - 1
-                                    )
+                                    handleRemoveProduct(product.id)
                                   }
-                                  aria-label="Reducir cantidad"
-                                  className="p-1.5 text-slate-600 hover:text-[#08264D]"
+                                  aria-label={`Eliminar ${product.name}`}
+                                  className="text-slate-400 hover:text-red-600 p-0.5 transition-colors shrink-0"
                                 >
-                                  <Minus className="w-3 h-3" />
+                                  <Trash2 className="w-3.5 h-3.5" />
                                 </button>
-                                <span className="px-2.5 text-xs font-bold text-[#08264D]">
-                                  {quantity}
+                              </div>
+
+                              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                                <span>
+                                  {pricingMode === 'mayorista'
+                                    ? 'Mayorista'
+                                    : 'Minorista'}
+                                  : ${activeUnitPrice.toFixed(2)}
                                 </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleUpdateProductQty(
-                                      product.id,
-                                      quantity + 1
-                                    )
-                                  }
-                                  aria-label="Aumentar cantidad"
-                                  className="p-1.5 text-slate-600 hover:text-[#08264D]"
-                                >
-                                  <Plus className="w-3 h-3" />
-                                </button>
+                                <span className="font-heading font-extrabold text-[#08264D] text-xs">
+                                  ${subtotal.toFixed(2)}
+                                </span>
+                              </div>
+
+                              {isPartOfMixedCombo ? (
+                                <span className="inline-block text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-sm">
+                                  Incluido en oferta combinada
+                                </span>
+                              ) : appliedPromo ? (
+                                <span className="inline-block text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-sm">
+                                  {appliedPromo}
+                                </span>
+                              ) : null}
+
+                              <div className="flex items-center justify-between pt-1">
+                                <div className="inline-flex items-center border border-slate-300 rounded-sm bg-[#F7F9FC]">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleUpdateProductQty(
+                                        product.id,
+                                        quantity - 1
+                                      )
+                                    }
+                                    aria-label="Reducir cantidad"
+                                    className="p-1.5 text-slate-600 hover:text-[#08264D]"
+                                  >
+                                    <Minus className="w-3 h-3" />
+                                  </button>
+                                  <span className="px-2.5 text-xs font-bold text-[#08264D]">
+                                    {quantity}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleUpdateProductQty(
+                                        product.id,
+                                        quantity + 1
+                                      )
+                                    }
+                                    aria-label="Aumentar cantidad"
+                                    className="p-1.5 text-slate-600 hover:text-[#08264D]"
+                                  >
+                                    <Plus className="w-3 h-3" />
+                                  </button>
+                                </div>
                               </div>
                             </div>
                           </div>
-                        </div>
-                      )
+                        );
+                      }
                     )}
                   </div>
+
+                  {/* Aviso automático cuando se detecta Combo Mixto / Familiar / Emprendedor */}
+                  {autoMixedResult.appliedCombos.length > 0 && (
+                    <div className="bg-emerald-50 border border-emerald-200 rounded-sm p-3 space-y-1.5">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+                        Oferta combinada aplicada automáticamente
+                      </span>
+                      {autoMixedResult.appliedCombos.map(({ combo, count, savings }) => (
+                        <div
+                          key={combo.id}
+                          className="flex items-center justify-between text-xs text-emerald-900"
+                        >
+                          <span className="font-semibold">
+                            {count}x {combo.name}
+                          </span>
+                          <span className="font-extrabold">
+                            -${savings.toFixed(2)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   <div className="bg-[#F7F9FC] border border-slate-200 rounded-sm p-3.5 space-y-2">
                     <div className="flex items-center justify-between text-xs text-slate-600">
@@ -1071,13 +1231,28 @@ export function CatalogBuilder({
                         {totalUnitsCount === 1 ? 'unidad' : 'unidades'})
                       </span>
                     </div>
+                    {autoMixedResult.totalMixedSavings > 0 && (
+                      <div className="flex items-center justify-between text-xs text-emerald-700 font-bold">
+                        <span>Descuento por combo:</span>
+                        <span>
+                          -${autoMixedResult.totalMixedSavings.toFixed(2)}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex items-baseline justify-between pt-2 border-t border-slate-200">
                       <span className="text-xs font-bold uppercase tracking-wider text-[#08264D]">
                         Total estimado:
                       </span>
-                      <span className="font-heading text-xl font-extrabold text-[#104F91]">
-                        ${estimatedTotal.toFixed(2)}
-                      </span>
+                      <div className="text-right">
+                        {autoMixedResult.totalMixedSavings > 0 && (
+                          <span className="block text-[11px] text-slate-400 line-through">
+                            ${subtotalBeforeMixedDiscount.toFixed(2)}
+                          </span>
+                        )}
+                        <span className="font-heading text-xl font-extrabold text-[#104F91]">
+                          ${estimatedTotal.toFixed(2)}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
