@@ -1,20 +1,20 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import { getPublishedProducts } from '@/lib/services/catalogService';
+import {
+  getPublishedProducts,
+  getMixedCombos,
+} from '@/lib/services/catalogService';
 import { CustomCatalogClient } from '@/components/custom-catalog/CustomCatalogClient';
 
 export const metadata: Metadata = {
   title: 'Catálogo Personalizado | FT Market EC',
   description:
-    'Revisa los productos seleccionados de FT Market EC, precios actualizados y promociones vigentes.',
+    'Revisa los productos y combos seleccionados de FT Market EC y realiza tu pedido directamente por WhatsApp.',
 };
 
-export function generateStaticParams() {
-  return [{ slug: 'ftm001' }];
-}
-
-export default function CustomCatalogPage() {
-  const allProducts = getPublishedProducts();
+export default function SharedCustomCatalogPage() {
+  const products = getPublishedProducts();
+  const mixedCombos = getMixedCombos();
 
   return (
     <div className="bg-[#F7F9FC] min-h-screen">
@@ -25,7 +25,10 @@ export default function CustomCatalogPage() {
           </div>
         }
       >
-        <CustomCatalogClient allProducts={allProducts} />
+        <CustomCatalogClient
+          allProducts={products}
+          mixedCombos={mixedCombos}
+        />
       </Suspense>
     </div>
   );

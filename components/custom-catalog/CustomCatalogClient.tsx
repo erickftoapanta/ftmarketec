@@ -9,41 +9,36 @@ import {
   Tag,
   ShoppingBag,
   Sparkles,
+  Layers,
 } from 'lucide-react';
-import { PublicProduct } from '@/types/product';
+import { PublicProduct, MixedComboItem } from '@/types/product';
 import { BUSINESS_CONFIG } from '@/config/business';
 
 interface CustomCatalogClientProps {
   allProducts: PublicProduct[];
+  mixedCombos?: MixedComboItem[];
 }
 
 type PricingMode = 'minorista' | 'mayorista';
 
-function getWholesaleInfo(product: PublicProduct): {
-  unitPrice: number;
-  minUnits: number;
-} {
-  const c = product.commercial as typeof product.commercial & {
-    wholesalePrice?: number;
-    wholesaleUnitPrice?: number;
-    wholesaleMinUnits?: number;
-    minWholesaleUnits?: number;
-    wholesale?: { unitPrice?: number; price?: number; minUnits?: number };
-  };
+function getWholesaleUnitPrice(product: PublicProduct, quantity: number) {
+  const { merchantPrice, wholesaleTiers } = product.commercial;
 
-  return {
-    unitPrice:
-      c.wholesalePrice ??
-      c.wholesaleUnitPrice ??
-      c.wholesale?.unitPrice ??
-      c.wholesale?.price ??
-      c.retailPrice,
-    minUnits:
-      c.wholesaleMinUnits ??
-      c.minWholesaleUnits ??
-      c.wholesale?.minUnits ??
-      12,
-  };
+  if (Array.isArray(wholesaleTiers) && wholesaleTiers.length > 0) {
+    const matched = wholesaleTiers
+      .filter(
+        (t) =>
+          quantity >= t.minQty &&
+          (t.maxQty === undefined || quantity <= t.maxQty)
+      )
+      .sort((a, b) => b.minQty - a.minQty);
+
+    if (matched.length > 0) {
+      return matched[0].unitPrice;
+    }
+  }
+
+  return merchantPrice;
 }
 
 function calculateLineTotal(
@@ -54,7 +49,7 @@ function calculateLineTotal(
   const { retailPrice, comboOffer } = product.commercial;
 
   if (mode === 'mayorista') {
-    const { unitPrice } = getWholesaleInfo(product);
+    const unitPrice = getWholesaleUnitPrice(product, quantity);
     return {
       unitPrice,
       subtotal: quantity * unitPrice,
@@ -76,7 +71,10 @@ function calculateLineTotal(
   };
 }
 
-export function CustomCatalogClient({ allProducts }: CustomCatalogClientProps) {
+export function CustomCatalogClient({
+  allProducts,
+  mixedCombos = [],
+}: CustomCatalogClientProps) {
   const params = useParams<{ slug: string }>();
   const searchParams = useSearchParams();
 
@@ -88,72 +86,98 @@ export function CustomCatalogClient({ allProducts }: CustomCatalogClientProps) {
       : 'minorista';
   const rawSelection = searchParams.get('s');
 
-  const selectedEntries = (() => {
-    if (!rawSelection) {
-      return allProducts.map((product) => {
-        const calc = calculateLineTotal(product, 1, pricingMode);
-        return {
-          product,
-          quantity: 1,
-          unitPrice: calc.unitPrice,
-          subtotal: calc.subtotal,
-        };
-      });
-    }
-
-    const items: Array<{
+  const parsedSelection = (() => {
+    const productItems: Array<{
       product: PublicProduct;
       quantity: number;
       unitPrice: number;
       subtotal: number;
     }> = [];
 
-    rawSelection.split('-').forEach((token) => {
-      const [prodId, qtyStr] = token.split('.');
-      const found = allProducts.find(
-        (p) => p.id === prodId || p.slug === prodId
-      );
-      const quantity = Math.max(1, parseInt(qtyStr || '1', 10) || 1);
-      if (found) {
-        const calc = calculateLineTotal(found, quantity, pricingMode);
-        items.push({
-          product: found,
-          quantity,
+    const comboItems: Array<{
+      combo: MixedComboItem;
+      quantity: number;
+      subtotal: number;
+      relatedProducts: PublicProduct[];
+    }> = [];
+
+    if (rawSelection) {
+      const tokens = rawSelection.includes(',')
+        ? rawSelection.split(',')
+        : rawSelection.split('-');
+
+      tokens.forEach((token) => {
+        const [rawId, qtyStr] = token.split('.');
+        const quantity = Math.max(1, parseInt(qtyStr || '1', 10) || 1);
+
+        if (rawId?.startsWith('combo:')) {
+          const comboId = rawId.replace('combo:', '');
+          const foundCombo = mixedCombos.find((c) => c.id === comboId);
+          if (foundCombo) {
+            const relatedProducts = foundCombo.productSlugs
+              .map((s) => allProducts.find((p) => p.slug === s))
+              .filter((p): p is PublicProduct => Boolean(p));
+
+            comboItems.push({
+              combo: foundCombo,
+              quantity,
+              subtotal: quantity * foundCombo.comboPrice,
+              relatedProducts,
+            });
+          }
+          return;
+        }
+
+        const foundProduct = allProducts.find(
+          (p) => p.id === rawId || p.slug === rawId
+        );
+        if (foundProduct) {
+          const calc = calculateLineTotal(foundProduct, quantity, pricingMode);
+          productItems.push({
+            product: foundProduct,
+            quantity,
+            unitPrice: calc.unitPrice,
+            subtotal: calc.subtotal,
+          });
+        }
+      });
+    }
+
+    if (productItems.length === 0 && comboItems.length === 0) {
+      allProducts.forEach((product) => {
+        const calc = calculateLineTotal(product, 1, pricingMode);
+        productItems.push({
+          product,
+          quantity: 1,
           unitPrice: calc.unitPrice,
           subtotal: calc.subtotal,
         });
-      }
-    });
+      });
+    }
 
-    return items.length > 0
-      ? items
-      : allProducts.map((product) => {
-          const calc = calculateLineTotal(product, 1, pricingMode);
-          return {
-            product,
-            quantity: 1,
-            unitPrice: calc.unitPrice,
-            subtotal: calc.subtotal,
-          };
-        });
+    return { productItems, comboItems };
   })();
 
-  const totalUnits = selectedEntries.reduce(
-    (sum, item) => sum + item.quantity,
-    0
-  );
-  const grandTotal = selectedEntries.reduce(
-    (sum, item) => sum + item.subtotal,
-    0
-  );
+  const totalEntriesCount =
+    parsedSelection.comboItems.length + parsedSelection.productItems.length;
+  const totalUnits =
+    parsedSelection.comboItems.reduce((sum, item) => sum + item.quantity, 0) +
+    parsedSelection.productItems.reduce((sum, item) => sum + item.quantity, 0);
+  const grandTotal =
+    parsedSelection.comboItems.reduce((sum, item) => sum + item.subtotal, 0) +
+    parsedSelection.productItems.reduce((sum, item) => sum + item.subtotal, 0);
 
   const modeLabel =
     pricingMode === 'mayorista' ? 'Precios Mayoristas' : 'Precios Minoristas';
 
   const fullListWhatsappUrl = (() => {
     const lines = [
-      `Hola FT Market EC, deseo solicitar los productos de este catálogo personalizado (#${slug.toUpperCase()} · ${modeLabel}):`,
-      ...selectedEntries.map(
+      `Hola FT Market EC, deseo solicitar los artículos de este catálogo personalizado (#${slug.toUpperCase()} · ${modeLabel}):`,
+      ...parsedSelection.comboItems.map(
+        (entry) =>
+          `• ${entry.quantity}x ${entry.combo.name} (${entry.combo.itemsSummary}) — $${entry.subtotal.toFixed(2)}`
+      ),
+      ...parsedSelection.productItems.map(
         (entry) =>
           `• ${entry.quantity}x ${entry.product.name} — $${entry.subtotal.toFixed(2)}`
       ),
@@ -183,7 +207,7 @@ export function CustomCatalogClient({ allProducts }: CustomCatalogClientProps) {
             <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
               {pricingMode === 'mayorista'
                 ? 'Tarifas mayoristas vigentes de FT Market EC para pedidos al por mayor. Solicita tu orden directamente por WhatsApp.'
-                : 'Precios minoristas actualizados y promociones vigentes de FT Market EC. Solicita cualquier artículo o la lista completa por WhatsApp.'}
+                : 'Precios minoristas actualizados, combos y promociones vigentes de FT Market EC. Solicita cualquier artículo o el listado completo por WhatsApp.'}
             </p>
           </div>
 
@@ -214,10 +238,10 @@ export function CustomCatalogClient({ allProducts }: CustomCatalogClientProps) {
           <div className="inline-flex items-center gap-2 font-semibold text-[#08264D]">
             <ShoppingBag className="w-4 h-4 text-[#104F91]" />
             <span>
-              {selectedEntries.length}{' '}
-              {selectedEntries.length === 1
-                ? 'producto incluido'
-                : 'productos incluidos'}{' '}
+              {totalEntriesCount}{' '}
+              {totalEntriesCount === 1
+                ? 'ítem incluido'
+                : 'ítems incluidos'}{' '}
               ({totalUnits} {totalUnits === 1 ? 'unidad' : 'unidades'}) ·{' '}
               <span className="text-[#104F91]">{modeLabel}</span>
             </span>
@@ -230,118 +254,241 @@ export function CustomCatalogClient({ allProducts }: CustomCatalogClientProps) {
 
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-          {selectedEntries.map(({ product, quantity, unitPrice, subtotal }) => {
-            const { retailPrice, comboOffer, promoHighlight } =
-              product.commercial;
-            const wholesale = getWholesaleInfo(product);
+          {/* Tarjetas de paquetes combinados */}
+          {parsedSelection.comboItems.map(
+            ({ combo, quantity, subtotal, relatedProducts }) => {
+              const singleComboMessage = encodeURIComponent(
+                [
+                  `Hola FT Market EC, deseo pedir este paquete del catálogo (${modeLabel}):`,
+                  `• Paquete: ${combo.name}`,
+                  `• Incluye: ${combo.itemsSummary}`,
+                  `• Cantidad seleccionada: ${quantity} ${quantity === 1 ? 'paquete' : 'paquetes'}`,
+                  `• Total estimado: $${subtotal.toFixed(2)}`,
+                ].join('\n')
+              );
 
-            const singleOrderMessage = encodeURIComponent(
-              [
-                `Hola FT Market EC, deseo pedir este producto del catálogo (${modeLabel}):`,
-                `• Producto: ${product.name}`,
-                `• Cantidad seleccionada: ${quantity} ${quantity === 1 ? 'unidad' : 'unidades'}`,
-                `• Total estimado: $${subtotal.toFixed(2)}`,
-              ].join('\n')
-            );
+              return (
+                <article
+                  key={`combo-${combo.id}`}
+                  className="bg-white border border-slate-200 rounded-sm flex flex-col justify-between overflow-hidden"
+                >
+                  <div>
+                    <div className="relative aspect-square bg-[#F7F9FC] border-b border-slate-100 p-4 flex items-center justify-center">
+                      {relatedProducts.length >= 2 ? (
+                        <div className="grid grid-cols-2 gap-2 w-full h-full">
+                          {relatedProducts.slice(0, 2).map((rp) => (
+                            <div
+                              key={rp.id}
+                              className="relative w-full h-full bg-white rounded-sm border border-slate-100"
+                            >
+                              <Image
+                                src={rp.images.main}
+                                alt={rp.name}
+                                fill
+                                sizes="(max-width: 640px) 45vw, 15vw"
+                                className="object-contain p-2"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      ) : relatedProducts[0] ? (
+                        <Image
+                          src={relatedProducts[0].images.main}
+                          alt={combo.name}
+                          fill
+                          sizes="(max-width: 640px) 90vw, 25vw"
+                          className="object-contain p-4"
+                        />
+                      ) : (
+                        <Layers className="w-10 h-10 text-[#104F91]/40" />
+                      )}
 
-            return (
-              <article
-                key={product.id}
-                className="bg-white border border-slate-200 rounded-sm flex flex-col justify-between overflow-hidden"
-              >
-                <div>
-                  <div className="relative aspect-square bg-white border-b border-slate-100">
-                    <Image
-                      src={product.images.main}
-                      alt={product.name}
-                      fill
-                      sizes="(max-width: 640px) 90vw, (max-width: 1024px) 45vw, 25vw"
-                      className="object-contain p-4"
-                    />
+                      {combo.badge && (
+                        <span className="absolute top-2 left-2 bg-[#FF9417] text-white text-[10px] font-bold uppercase px-2 py-0.5 rounded-sm">
+                          {combo.badge}
+                        </span>
+                      )}
 
-                    {pricingMode === 'mayorista' ? (
-                      <span className="absolute top-2 left-2 bg-[#104F91] text-white text-[10px] font-bold uppercase px-2 py-0.5 rounded-sm">
-                        Mayorista · {wholesale.minUnits}+ uds.
+                      <span className="absolute top-2 right-2 bg-[#08264D] text-white text-[10px] font-bold px-2 py-0.5 rounded-sm">
+                        Cant: {quantity}
                       </span>
-                    ) : promoHighlight ? (
-                      <span className="absolute top-2 left-2 max-w-[calc(100%-1rem)] truncate bg-[#FF9417] text-white text-[10px] font-bold uppercase px-2 py-0.5 rounded-sm">
-                        {promoHighlight}
-                      </span>
-                    ) : null}
+                    </div>
 
-                    <span className="absolute top-2 right-2 bg-[#08264D] text-white text-[10px] font-bold px-2 py-0.5 rounded-sm">
-                      Cant: {quantity}
-                    </span>
+                    <div className="p-4 space-y-1.5">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-[#FF9417]">
+                        Paquete Combinado
+                      </span>
+                      <h2 className="font-heading text-sm sm:text-[15px] font-bold text-[#08264D] line-clamp-2">
+                        {combo.name}
+                      </h2>
+                      <p className="text-xs text-slate-600 line-clamp-2">
+                        {combo.itemsSummary}
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="p-4 space-y-1.5">
-                    <Link
-                      href={`/producto/${product.slug}`}
-                      className="font-heading text-sm sm:text-[15px] font-bold text-[#08264D] hover:text-[#104F91] line-clamp-2 block transition-colors"
+                  <div className="px-4 pb-4 space-y-3">
+                    <div className="bg-[#F7F9FC] border border-slate-200 rounded-sm p-3 space-y-1.5">
+                      <div className="flex items-baseline justify-between text-xs">
+                        <span className="text-slate-400 line-through">
+                          Regular: ${combo.regularPrice.toFixed(2)}
+                        </span>
+                        <span className="font-bold text-[#08264D]">
+                          ${combo.comboPrice.toFixed(2)} c/u
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] text-emerald-700 font-bold">
+                        <span>Ahorro total</span>
+                        <span>
+                          -${(combo.savings * quantity).toFixed(2)}
+                        </span>
+                      </div>
+
+                      <div className="pt-1.5 border-t border-slate-200 flex items-baseline justify-between">
+                        <span className="text-[11px] font-semibold text-[#104F91]">
+                          Subtotal ({quantity}{' '}
+                          {quantity === 1 ? 'paquete' : 'paquetes'})
+                        </span>
+                        <span className="font-heading text-base font-extrabold text-[#08264D]">
+                          ${subtotal.toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <a
+                      href={`https://wa.me/${BUSINESS_CONFIG.whatsappNumber}?text=${singleComboMessage}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full inline-flex items-center justify-center gap-1.5 bg-[#FF9417] hover:bg-[#E57F06] text-white font-bold text-xs py-2.5 px-3 rounded-sm transition-colors"
                     >
-                      {product.name}
-                    </Link>
-                    <p className="text-xs text-slate-600 line-clamp-2">
-                      {product.shortDescription}
-                    </p>
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>Pedir paquete por WhatsApp</span>
+                    </a>
                   </div>
-                </div>
+                </article>
+              );
+            }
+          )}
 
-                <div className="px-4 pb-4 space-y-3">
-                  <div className="bg-[#F7F9FC] border border-slate-200 rounded-sm p-3 space-y-1.5">
-                    <div className="flex items-baseline justify-between text-xs">
-                      <span className="text-slate-500">
-                        {pricingMode === 'mayorista'
-                          ? 'Precio mayorista'
-                          : 'Precio minorista'}
-                      </span>
-                      <span className="font-bold text-[#08264D]">
-                        ${unitPrice.toFixed(2)}
+          {/* Tarjetas de productos individuales */}
+          {parsedSelection.productItems.map(
+            ({ product, quantity, unitPrice, subtotal }) => {
+              const {
+                retailPrice,
+                comboOffer,
+                promoHighlight,
+                merchantMinQty,
+              } = product.commercial;
+
+              const singleOrderMessage = encodeURIComponent(
+                [
+                  `Hola FT Market EC, deseo pedir este producto del catálogo (${modeLabel}):`,
+                  `• Producto: ${product.name}`,
+                  `• Cantidad seleccionada: ${quantity} ${quantity === 1 ? 'unidad' : 'unidades'}`,
+                  `• Total estimado: $${subtotal.toFixed(2)}`,
+                ].join('\n')
+              );
+
+              return (
+                <article
+                  key={product.id}
+                  className="bg-white border border-slate-200 rounded-sm flex flex-col justify-between overflow-hidden"
+                >
+                  <div>
+                    <div className="relative aspect-square bg-white border-b border-slate-100">
+                      <Image
+                        src={product.images.main}
+                        alt={product.name}
+                        fill
+                        sizes="(max-width: 640px) 90vw, (max-width: 1024px) 45vw, 25vw"
+                        className="object-contain p-4"
+                      />
+
+                      {pricingMode === 'mayorista' ? (
+                        <span className="absolute top-2 left-2 bg-[#104F91] text-white text-[10px] font-bold uppercase px-2 py-0.5 rounded-sm">
+                          Mayorista · {merchantMinQty}+ uds.
+                        </span>
+                      ) : promoHighlight ? (
+                        <span className="absolute top-2 left-2 max-w-[calc(100%-1rem)] truncate bg-[#FF9417] text-white text-[10px] font-bold uppercase px-2 py-0.5 rounded-sm">
+                          {promoHighlight}
+                        </span>
+                      ) : null}
+
+                      <span className="absolute top-2 right-2 bg-[#08264D] text-white text-[10px] font-bold px-2 py-0.5 rounded-sm">
+                        Cant: {quantity}
                       </span>
                     </div>
 
-                    {pricingMode === 'mayorista' ? (
-                      <div className="flex items-center justify-between text-[11px] text-slate-600">
-                        <span>Ref. minorista: ${retailPrice.toFixed(2)}</span>
-                        <span className="font-bold text-emerald-700">
-                          Mín. {wholesale.minUnits} uds.
-                        </span>
-                      </div>
-                    ) : comboOffer ? (
-                      <div className="flex items-center justify-between text-[11px] text-slate-600">
-                        <span className="inline-flex items-center gap-1">
-                          <Tag className="w-3 h-3 text-[#FF9417]" />
-                          <span>Combo {comboOffer.units} uds.</span>
-                        </span>
-                        <span className="font-bold text-[#FF9417]">
-                          ${comboOffer.comboPrice.toFixed(2)}
-                        </span>
-                      </div>
-                    ) : null}
-
-                    <div className="pt-1.5 border-t border-slate-200 flex items-baseline justify-between">
-                      <span className="text-[11px] font-semibold text-[#104F91]">
-                        Subtotal ({quantity} {quantity === 1 ? 'ud.' : 'uds.'})
-                      </span>
-                      <span className="font-heading text-base font-extrabold text-[#08264D]">
-                        ${subtotal.toFixed(2)}
-                      </span>
+                    <div className="p-4 space-y-1.5">
+                      <Link
+                        href={`/producto/${product.slug}`}
+                        className="font-heading text-sm sm:text-[15px] font-bold text-[#08264D] hover:text-[#104F91] line-clamp-2 block transition-colors"
+                      >
+                        {product.name}
+                      </Link>
+                      <p className="text-xs text-slate-600 line-clamp-2">
+                        {product.shortDescription}
+                      </p>
                     </div>
                   </div>
 
-                  <a
-                    href={`https://wa.me/${BUSINESS_CONFIG.whatsappNumber}?text=${singleOrderMessage}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-1.5 bg-[#FF9417] hover:bg-[#E57F06] text-white font-bold text-xs py-2.5 px-3 rounded-sm transition-colors"
-                  >
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    <span>Pedir por WhatsApp</span>
-                  </a>
-                </div>
-              </article>
-            );
-          })}
+                  <div className="px-4 pb-4 space-y-3">
+                    <div className="bg-[#F7F9FC] border border-slate-200 rounded-sm p-3 space-y-1.5">
+                      <div className="flex items-baseline justify-between text-xs">
+                        <span className="text-slate-500">
+                          {pricingMode === 'mayorista'
+                            ? 'Precio mayorista'
+                            : 'Precio minorista'}
+                        </span>
+                        <span className="font-bold text-[#08264D]">
+                          ${unitPrice.toFixed(2)}
+                        </span>
+                      </div>
+
+                      {pricingMode === 'mayorista' ? (
+                        <div className="flex items-center justify-between text-[11px] text-slate-600">
+                          <span>Ref. minorista: ${retailPrice.toFixed(2)}</span>
+                          <span className="font-bold text-emerald-700">
+                            Mín. {merchantMinQty} uds.
+                          </span>
+                        </div>
+                      ) : comboOffer ? (
+                        <div className="flex items-center justify-between text-[11px] text-slate-600">
+                          <span className="inline-flex items-center gap-1">
+                            <Tag className="w-3 h-3 text-[#FF9417]" />
+                            <span>Combo {comboOffer.units} uds.</span>
+                          </span>
+                          <span className="font-bold text-[#FF9417]">
+                            ${comboOffer.comboPrice.toFixed(2)}
+                          </span>
+                        </div>
+                      ) : null}
+
+                      <div className="pt-1.5 border-t border-slate-200 flex items-baseline justify-between">
+                        <span className="text-[11px] font-semibold text-[#104F91]">
+                          Subtotal ({quantity} {quantity === 1 ? 'ud.' : 'uds.'})
+                        </span>
+                        <span className="font-heading text-base font-extrabold text-[#08264D]">
+                          ${subtotal.toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <a
+                      href={`https://wa.me/${BUSINESS_CONFIG.whatsappNumber}?text=${singleOrderMessage}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full inline-flex items-center justify-center gap-1.5 bg-[#FF9417] hover:bg-[#E57F06] text-white font-bold text-xs py-2.5 px-3 rounded-sm transition-colors"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>Pedir por WhatsApp</span>
+                    </a>
+                  </div>
+                </article>
+              );
+            }
+          )}
         </div>
       </section>
     </>
